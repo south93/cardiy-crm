@@ -40,7 +40,7 @@ interface Order {
   intake: OrderIntakeData | null;
   photos: OrderPhotoWithOwner[];
   review: Review | null;
-  items: { id: string; kind: ItemKind; productId: string | null; name: string; unit: string | null; quantity: string; unitPrice: number | null; discount: number | null; amount: number | null; vatRate: number; section: string | null }[];
+  items: { id: string; kind: ItemKind; productId: string | null; name: string; unit: string | null; quantity: string; unitPrice: number | null; discount: number | null; amount: number | null; vatRate: number; section: string | null; technicianId: string | null; technicianName: string | null }[];
   subtotal: number | null;
   vatTotal: number | null;
   insuranceAmount: number | null;
@@ -120,7 +120,7 @@ function OrderDetail() {
   };
 
   const startEdit = () => {
-    setRows(o.items.map((i) => ({ key: i.id, productId: i.productId, kind: i.kind, name: i.name, unit: i.unit ?? '', quantity: i.quantity.replace(/\.0+$/, ''), unitPrice: moneyInput(i.unitPrice ?? 0), discount: moneyInput(i.discount ?? 0), vatRate: String(i.vatRate), section: i.section ?? '' })));
+    setRows(o.items.map((i) => ({ key: i.id, productId: i.productId, kind: i.kind, name: i.name, unit: i.unit ?? '', quantity: i.quantity.replace(/\.0+$/, ''), unitPrice: moneyInput(i.unitPrice ?? 0), discount: moneyInput(i.discount ?? 0), vatRate: String(i.vatRate), section: i.section ?? '', technicianId: i.technicianId, technicianName: i.technicianName })));
     setDiscount(moneyInput(o.orderDiscount ?? 0));
     setEditing(true);
   };
@@ -248,6 +248,7 @@ function OrderDetail() {
                       { header: 'Loại', value: (i) => (i.kind === 'DICH_VU' ? 'Dịch vụ' : 'Phụ tùng') },
                       { header: 'Số lượng', value: (i) => Number(i.quantity) },
                       { header: 'Đơn vị', value: (i) => i.unit ?? '' },
+                      { header: 'KTV', value: (i) => i.technicianName ?? '' },
                       ...(seesMoney
                         ? [
                             { header: 'Đơn giá', value: (i: Order['items'][number]) => i.unitPrice ?? 0 },
@@ -269,7 +270,7 @@ function OrderDetail() {
             </div>
             {editing ? (
               <div className="mt-3 space-y-3">
-                <OrderItemsEditor rows={rows} onChange={setRows} orderDiscount={discount} onDiscountChange={setDiscount} make={o.vehicle?.make} branchId={o.branch.id} />
+                <OrderItemsEditor rows={rows} onChange={setRows} orderDiscount={discount} onDiscountChange={setDiscount} make={o.vehicle?.make} branchId={o.branch.id} techs={canManage ? techs : undefined} />
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setEditing(false)}>
                     Huỷ
@@ -304,7 +305,10 @@ function OrderDetail() {
                       <tr className="border-b border-slate-50 last:border-0">
                         <td className="py-2.5">
                           <div className="font-medium">{i.name}</div>
-                          <div className="text-xs text-slate-500">{i.kind === 'DICH_VU' ? 'Dịch vụ' : 'Phụ tùng'}</div>
+                          <div className="text-xs text-slate-500">
+                            {i.kind === 'DICH_VU' ? 'Dịch vụ' : 'Phụ tùng'}
+                            {i.technicianName && <span data-testid="item-tech"> · KTV {i.technicianName}</span>}
+                          </div>
                         </td>
                         <td className="py-2.5 text-right tabular-nums">
                           {Number(i.quantity).toLocaleString('vi-VN')} {i.unit}

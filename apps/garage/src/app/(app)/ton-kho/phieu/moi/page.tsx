@@ -17,6 +17,7 @@ interface Line {
   product: ProductRow;
   qty: string;
   cost: string;
+  lotNo?: string;
 }
 
 const cell = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-right outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100';
@@ -68,7 +69,7 @@ function NewDoc() {
           lines: lines.map((l) =>
             type === 'DIEU_CHINH'
               ? { productId: l.product.id, countedQty: l.qty.replace(',', '.') }
-              : { productId: l.product.id, quantity: l.qty.replace(',', '.'), ...(type === 'NHAP' ? { unitCost: parseMoney(l.cost) } : {}) },
+              : { productId: l.product.id, quantity: l.qty.replace(',', '.'), ...(type === 'NHAP' ? { unitCost: parseMoney(l.cost), ...(l.product.trackLots && l.lotNo?.trim() ? { lotNo: l.lotNo.trim() } : {}) } : {}) },
           ),
         },
       });
@@ -167,6 +168,16 @@ function NewDoc() {
                     <td className="py-1.5 pr-2">
                       <div className="font-medium">{l.product.name}</div>
                       {fmtMfg(l.product.mfgMonth, l.product.mfgYear) && <div className="text-xs text-slate-500">SX {fmtMfg(l.product.mfgMonth, l.product.mfgYear)}</div>}
+                      {type === 'NHAP' && l.product.trackLots && (
+                        <input
+                          aria-label={`Số lô ${l.product.name}`}
+                          placeholder="Số lô / hạn dùng"
+                          maxLength={40}
+                          className="mt-1 h-8 w-full max-w-[200px] rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
+                          value={l.lotNo ?? ''}
+                          onChange={(e) => set(l.product.id, { lotNo: e.target.value })}
+                        />
+                      )}
                     </td>
                     <td className="py-1.5 pr-2 text-slate-600">{l.product.category?.name ?? '—'}</td>
                     <td className="py-1.5 text-right tabular-nums text-slate-500">

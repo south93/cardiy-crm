@@ -5,7 +5,7 @@ import { AccessService, type Access } from '../auth/access.service';
 import { AuditService } from '../audit/audit.service';
 import { reserveNumbers } from '../crm/counters';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyMovement, COMMON_MAKES, currentQty, DEFAULT_CATEGORIES } from './stock';
+import { applyMovement, applyMovementWithCost, COMMON_MAKES, currentQty, DEFAULT_CATEGORIES } from './stock';
 
 export interface ProductInput {
   code?: string | null;
@@ -24,6 +24,8 @@ export interface ProductInput {
   mfgYear?: number | null;
   note?: string | null;
   active?: boolean;
+  /** Quản lý theo lô: xuất kho lấy giá vốn theo lô nhập trước (FIFO) */
+  trackLots?: boolean;
 }
 
 export interface ProductQuery {
@@ -55,7 +57,8 @@ export interface DocInput {
   refNo?: string | null;
   note?: string | null;
   /** NHAP: quantity + unitCost · CHUYEN: quantity · DIEU_CHINH: countedQty (số đếm thực tế) */
-  lines: { productId: string; quantity?: string | number; unitCost?: number; countedQty?: string | number }[];
+  /** lotNo: số lô / DOT khi nhập sản phẩm quản lý theo lô */
+  lines: { productId: string; quantity?: string | number; unitCost?: number; countedQty?: string | number; lotNo?: string | null }[];
 }
 
 const DOC_PREFIX: Record<StockDocType, string> = { NHAP: 'PN', CHUYEN: 'PC', DIEU_CHINH: 'PK' };
@@ -193,6 +196,7 @@ export class InventoryService {
           costPrice: cost ? Number(p.costPrice) : null,
           vehicleMakes: p.vehicleMakes,
           active: p.active,
+          trackLots: p.trackLots,
           minStock: p.minStock === null ? null : num(p.minStock),
           mfgMonth: p.mfgMonth,
           mfgYear: p.mfgYear,
@@ -217,6 +221,9 @@ export class InventoryService {
       (await this.prisma.repairOrder.findMany({ where: { id: { in: moves.map((m) => m.orderId).filter((x): x is string => !!x) } }, select: { id: true, code: true } })).map((o) => [o.id, o.code]),
     );
     const cost = this.seesCost(a);
+    const lots = p.trackLots
+      ? await this.prisma.stockLot.findMany({ where: { productId: id, branchId: { in: visible }, qtyLeft: { gt: 0 } }, orderBy: [{ receivedAt: 'asc' }, { createdAt: 'asc' }], take: 200 })
+      : [];
     return {
       id: p.id,
       code: p.code,
@@ -236,6 +243,18 @@ export class InventoryService {
       mfgYear: p.mfgYear,
       note: p.note,
       active: p.active,
+      trackLots: p.trackLots,
+      /** Các lô còn hàng, theo thứ tự sẽ xuất trước (FIFO) */
+      lots: lots.map((l) => ({
+        id: l.id,
+        branchId: l.branchId,
+        lotNo: l.lotNo,
+        qtyIn: num(l.qtyIn),
+        qtyLeft: num(l.qtyLeft),
+        unitCost: cost ? Number(l.unitCost) : null,
+        receivedAt: l.receivedAt,
+        source: l.source,
+      })),
       stock: branches.filter((b) => visible.includes(b.id)).map((b) => ({ branch: b, quantity: num(p.stock.find((s) => s.branchId === b.id)?.quantity) })),
       movements: moves.map((m) => ({
         id: m.id,
@@ -285,6 +304,7 @@ export class InventoryService {
           mfgYear: dto.mfgYear ?? null,
           note: dto.note?.trim() || null,
           active: dto.active ?? true,
+          trackLots: dto.kind === 'PHU_TUNG' && !!dto.trackLots,
           createdBy: a.userId,
           searchText: this.productSearch({ code, name: dto.name, brand: dto.brand, vehicleMakes }),
         },
@@ -328,6 +348,7 @@ export class InventoryService {
         ...(dto.mfgYear !== undefined ? { mfgYear: dto.mfgYear } : {}),
         ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
         ...(dto.active !== undefined ? { active: dto.active } : {}),
+        ...(dto.trackLots !== undefined ? { trackLots: (dto.kind ?? before.kind) === 'PHU_TUNG' && dto.trackLots } : {}),
         searchText: this.productSearch({ code, name, brand, vehicleMakes }),
       },
     });
@@ -428,7 +449,7 @@ export class InventoryService {
         const qty = dto.type === 'DIEU_CHINH' ? qtyOf(l.countedQty, true) : qtyOf(l.quantity);
         if (!qty) throw new BadRequestException(`Dòng ${i + 1} (${p.name}): số lượng không hợp lệ`);
         const unitCost = dto.type === 'NHAP' ? (l.unitCost ?? Number(p.costPrice)) : null;
-        return { p, qty, unitCost };
+        return { p, qty, unitCost, lotNo: dto.type === 'NHAP' ? l.lotNo?.trim() || null : null };
       });
 
       const code = `${DOC_PREFIX[dto.type]}${String(await reserveNumbers(tx, a.tenantId, `stockdoc.${dto.type}`)).padStart(6, '0')}`;
@@ -440,12 +461,13 @@ export class InventoryService {
       let changed = 0;
       for (const l of lines) {
         if (dto.type === 'NHAP') {
-          await applyMovement(tx, { ...base, branchId: dto.branchId, productId: l.p.id, kind: 'NHAP_HANG', quantity: l.qty, unitCost: l.unitCost });
+          await applyMovement(tx, { ...base, branchId: dto.branchId, productId: l.p.id, kind: 'NHAP_HANG', quantity: l.qty, unitCost: l.unitCost, lotNo: l.lotNo });
           await tx.product.update({ where: { id: l.p.id }, data: { costPrice: BigInt(l.unitCost ?? 0) } });
           changed++;
         } else if (dto.type === 'CHUYEN') {
-          await applyMovement(tx, { ...base, branchId: dto.branchId, productId: l.p.id, kind: 'CHUYEN_DI', quantity: l.qty.neg() });
-          await applyMovement(tx, { ...base, branchId: dto.toBranchId!, productId: l.p.id, kind: 'CHUYEN_DEN', quantity: l.qty });
+          // Hàng quản lý lô: chi nhánh nhận nhận đúng các lô đã xuất (giữ số lô, giá vốn, ngày vào kho)
+          const out = await applyMovementWithCost(tx, { ...base, branchId: dto.branchId, productId: l.p.id, kind: 'CHUYEN_DI', quantity: l.qty.neg() });
+          await applyMovement(tx, { ...base, branchId: dto.toBranchId!, productId: l.p.id, kind: 'CHUYEN_DEN', quantity: l.qty, unitCost: out.unitCost, inLots: out.lots });
           changed++;
         } else {
           // Kiểm kê: ghi chênh lệch giữa số đếm và tồn trên sổ

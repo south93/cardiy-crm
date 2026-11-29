@@ -537,6 +537,12 @@ model OrderItem {
   vatRate   Int           @default(0) @map("vat_rate")
   /// Phần trên phiếu (VD: Phần lốp, Phần gầm); trống = không chia phần
   section   String?
+  /// Giá vốn 1 đơn vị lúc giao xe (lô thực xuất / giá vốn sản phẩm); trống = chưa giao
+  costPrice      BigInt?  @map("cost_price")
+  /// Kỹ thuật viên làm hạng mục này (membership)
+  technicianId   String?  @map("technician_id") @db.Uuid
+  /// Tên KTV khi không gắn được tài khoản (VD dữ liệu nhập từ AppSheet)
+  technicianName String?  @map("technician_name")
   sortOrder Int           @default(0) @map("sort_order")
 
   order   RepairOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -628,6 +634,8 @@ model Product {
   mfgYear      Int?          @map("mfg_year")
   /// Cảnh báo khi tồn tại một chi nhánh xuống dưới mức này
   minStock     Decimal?      @map("min_stock") @db.Decimal(12, 2)
+  /// Quản lý theo lô (VD lốp theo DOT): xuất bán lô nhập trước, giá vốn theo từng lô
+  trackLots    Boolean       @default(false) @map("track_lots")
   note         String?
   active       Boolean       @default(true)
   searchText   String        @default("") @map("search_text")
@@ -2838,3 +2846,45 @@ model ReminderDispatch {
 }
 
 
+
+// ======================= Quản lý lô hàng (lô / DOT), xuất trước nhập trước =======================
+
+/// Một lô hàng của sản phẩm quản lý theo lô, tại một chi nhánh
+model StockLot {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  /// Số lô / DOT (VD lốp 2625 = tuần 26 năm 2025); trống = lô không đánh số
+  lotNo      String?  @map("lot_no")
+  unitCost   BigInt   @map("unit_cost")
+  qtyIn      Decimal  @map("qty_in") @db.Decimal(12, 2)
+  qtyLeft    Decimal  @map("qty_left") @db.Decimal(12, 2)
+  /// Ngày vào kho (xuất bán theo thứ tự này); chuyển kho giữ ngày của lô gốc
+  receivedAt DateTime @map("received_at")
+  /// NHAP_HANG | CHUYEN_DEN | DIEU_CHINH | DAU_KY
+  source     String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  moves StockLotMove[]
+
+  @@index([productId, branchId, receivedAt])
+  @@index([tenantId])
+  @@map("stock_lots")
+}
+
+/// Số lượng ra / vào từng lô theo một dòng sổ kho
+model StockLotMove {
+  id         String   @id @default(uuid()) @db.Uuid
+  lotId      String   @map("lot_id") @db.Uuid
+  movementId String   @map("movement_id") @db.Uuid
+  quantity   Decimal  @db.Decimal(12, 2)
+  unitCost   BigInt   @map("unit_cost")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  lot StockLot @relation(fields: [lotId], references: [id])
+
+  @@index([lotId])
+  @@index([movementId])
+  @@map("stock_lot_moves")
+}

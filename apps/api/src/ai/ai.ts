@@ -550,6 +550,8 @@ export class AiService {
       discount: it.discount ?? 0,
       vatRate: it.vatRate,
       section: it.section,
+      technicianId: it.technicianId,
+      technicianName: it.technicianName,
     }));
 
     const appendedItems: OrderItemInput[] = chosen.map((c) => ({

@@ -1,10 +1,23 @@
 import { expect, test } from '@playwright/test';
-import { loginUI, PHONES } from './helpers';
+import { loginUI, PHONES, randomPhone, randomPlate } from './helpers';
 
 test.describe('Xuất dữ liệu bảng (Excel / CSV)', () => {
   test.skip(({ isMobile }) => isMobile, 'kiểm thử xuất file thực hiện trên máy tính');
 
-  test('chủ garage xuất Excel & CSV ở Xe, Khách hàng, Sản phẩm, Đơn hàng, Nhân viên, Thu chi', async ({ page }) => {
+  test('chủ garage xuất Excel & CSV ở Xe, Khách hàng, Sản phẩm, Đơn hàng, Nhân viên, Thu chi', async ({ page, request }) => {
+    // Tự tạo 1 sản phẩm, 1 khách có xe: bảng trống thì nút xuất bị khoá (không phụ thuộc test khác chạy trước)
+    const api = process.env.API_URL ?? 'http://localhost:4000';
+    const tok = (await (await request.post(`${api}/api/auth/login`, { data: { phone: PHONES.owner, password: 'Cardiy2026' } })).json()).accessToken as string;
+    const made = await request.post(`${api}/api/products`, {
+      headers: { Authorization: `Bearer ${tok}` },
+      data: { name: `Sản phẩm xuất file ${Date.now().toString(36)}`, kind: 'PHU_TUNG', salePrice: 100_000 },
+    });
+    expect(made.status()).toBe(201);
+    const cust = await request.post(`${api}/api/customers`, {
+      headers: { Authorization: `Bearer ${tok}` },
+      data: { name: `Khách xuất file ${Date.now().toString(36)}`, phone: randomPhone(), vehicle: { plate: randomPlate(), make: 'Toyota' } },
+    });
+    expect(cust.status()).toBe(201);
     await loginUI(page, PHONES.owner);
 
     // 1. Xe (/xe): xuất Excel (.xlsx)

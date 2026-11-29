@@ -7,6 +7,8 @@ import { useAuth } from '@/lib/auth';
 import { fmtMoney } from '@/lib/crm';
 import { draftAmount, draftTotals, KINDS, moneyInput, newItem, parseMoney, parseQty, VAT_RATES, type ItemDraft } from '@/lib/orders';
 
+/** Giá trị chọn giữ nguyên tên KTV cũ (chưa có tài khoản) */
+const LEGACY = '__ten-cu';
 const cell = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100';
 
 /** Bảng hạng mục có thể sửa: dịch vụ (công) và phụ tùng. Tổng tiền tính ngay khi gõ. */
@@ -17,6 +19,7 @@ export function OrderItemsEditor({
   onDiscountChange,
   make,
   branchId,
+  techs,
 }: {
   rows: ItemDraft[];
   onChange: (rows: ItemDraft[]) => void;
@@ -25,6 +28,8 @@ export function OrderItemsEditor({
   /** Hãng xe của đơn: gợi ý sản phẩm hợp xe */
   make?: string | null;
   branchId?: string;
+  /** KTV của chi nhánh: có thì hiện cột chọn KTV cho từng dòng */
+  techs?: { id: string; name: string }[];
 }) {
   const { can } = useAuth();
   const set = (key: string, patch: Partial<ItemDraft>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -67,6 +72,7 @@ export function OrderItemsEditor({
               <th className="w-32 pb-2 font-medium">Đơn giá</th>
               <th className="w-28 pb-2 font-medium">Giảm</th>
               <th className="w-20 pb-2 font-medium">% Thuế</th>
+              {techs && <th className="w-36 pb-2 font-medium">KTV</th>}
               <th className="w-32 pb-2 text-right font-medium">Thành tiền</th>
               <th className="w-10" />
             </tr>
@@ -113,6 +119,29 @@ export function OrderItemsEditor({
                       ))}
                     </select>
                   </td>
+                  {techs && (
+                    <td className="py-1 pr-2">
+                      <select
+                        aria-label={`KTV dòng ${i + 1}`}
+                        className={cell}
+                        value={r.technicianId ?? (r.technicianName ? LEGACY : '')}
+                        onChange={(e) => {
+                          if (e.target.value === LEGACY) return;
+                          const t = techs.find((x) => x.id === e.target.value);
+                          set(r.key, t ? { technicianId: t.id, technicianName: t.name } : { technicianId: null, technicianName: null });
+                        }}
+                      >
+                        <option value="">—</option>
+                        {!r.technicianId && r.technicianName && <option value={LEGACY}>{r.technicianName}</option>}
+                        {r.technicianId && !techs.some((t) => t.id === r.technicianId) && <option value={r.technicianId}>{r.technicianName ?? 'KTV khác'}</option>}
+                        {techs.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
                   <td className="py-1 pr-2 pt-3 text-right font-medium tabular-nums">{fmtMoney(draftAmount(r))}</td>
                   <td className="py-1">
                     <button type="button" aria-label={`Xoá dòng ${i + 1}`} onClick={() => onChange(rows.filter((x) => x.key !== r.key))} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
@@ -124,7 +153,7 @@ export function OrderItemsEditor({
             })}
             {!rows.length && (
               <tr>
-                <td colSpan={10} className="rounded-xl bg-slate-50 p-4 text-center text-slate-500">
+                <td colSpan={techs ? 11 : 10} className="rounded-xl bg-slate-50 p-4 text-center text-slate-500">
                   Chưa có hạng mục. Thêm dịch vụ hoặc phụ tùng.
                 </td>
               </tr>

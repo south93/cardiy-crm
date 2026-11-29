@@ -24,6 +24,8 @@ export interface ProductRow {
   costPrice: number | null;
   vehicleMakes: string[];
   active: boolean;
+  /** Quản lý theo lô (ghi số lô khi nhập) */
+  trackLots?: boolean;
   minStock: number | null;
   mfgMonth: number | null;
   mfgYear: number | null;

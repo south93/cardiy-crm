@@ -77,6 +77,10 @@ export interface ItemDraft {
   vatRate: string;
   /** Phần trên phiếu (VD: Phần lốp) */
   section: string;
+  /** KTV làm hạng mục này */
+  technicianId?: string | null;
+  /** Tên KTV (dữ liệu cũ chưa có tài khoản, hoặc tên hiển thị của KTV đã chọn) */
+  technicianName?: string | null;
 }
 
 let seq = 0;
@@ -112,7 +116,7 @@ export function draftAmount(d: ItemDraft): number {
 export function draftsToPayload(rows: ItemDraft[]) {
   return rows
     .filter((r) => r.name.trim())
-    .map((r) => ({ kind: r.kind, productId: r.productId ?? null, section: r.section.trim() || null, vatRate: Number(r.vatRate) || 0, name: r.name.trim(), unit: r.unit.trim() || null, quantity: r.quantity.trim().replace(',', '.'), unitPrice: parseMoney(r.unitPrice), discount: parseMoney(r.discount) }));
+    .map((r) => ({ kind: r.kind, productId: r.productId ?? null, section: r.section.trim() || null, vatRate: Number(r.vatRate) || 0, name: r.name.trim(), unit: r.unit.trim() || null, quantity: r.quantity.trim().replace(',', '.'), unitPrice: parseMoney(r.unitPrice), discount: parseMoney(r.discount), technicianId: r.technicianId ?? null, technicianName: r.technicianId ? null : r.technicianName?.trim() || null }));
 }
 
 export function fmtDateTime(d: string | null | undefined): string {
