@@ -3,7 +3,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { AuditService } from '../audit/audit.service';
 import { AppConfig } from '../config/app-config';
 import { PrismaService } from '../prisma/prisma.service';
-import { LocalStorage, S3Storage, type StorageDriver } from './storage';
+import { LinkSigner, LocalStorage, S3Storage, type StorageDriver } from './storage';
 
 /** Loại file cho phép: ảnh xe/hiện trường và chứng từ PDF. */
 export const ALLOWED_MIME: Record<string, string> = {
@@ -33,6 +33,7 @@ export class FilesService {
     private readonly config: AppConfig,
     private readonly audit: AuditService,
   ) {
+    const signer = new LinkSigner(config.get('JWT_SECRET'), config.get('PUBLIC_API_URL'));
     this.driver =
       config.get('FILE_STORAGE') === 's3'
         ? new S3Storage(config.get('S3_BUCKET'), {
@@ -42,8 +43,8 @@ export class FilesService {
             secretAccessKey: config.get('S3_SECRET_KEY'),
             forcePathStyle: config.get('S3_FORCE_PATH_STYLE'),
             publicUrl: config.get('S3_PUBLIC_URL'),
-          })
-        : new LocalStorage(config.get('FILE_LOCAL_DIR'), config.get('PUBLIC_API_URL'), config.get('JWT_SECRET'));
+          }, signer)
+        : new LocalStorage(config.get('FILE_LOCAL_DIR'), signer);
   }
 
   get maxBytes(): number {

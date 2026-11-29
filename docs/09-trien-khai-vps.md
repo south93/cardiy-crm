@@ -152,6 +152,8 @@ Mọi tin gửi / lỗi xem ở **Cài đặt → Zalo → Tin đã gửi gần 
 
 - `FILE_STORAGE=s3` + `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`.
 - `S3_PUBLIC_URL` (Custom Domain của bucket) chỉ dùng cho **ảnh hiển thị công khai**: ảnh gian hàng, tin đăng, danh mục, bài cộng đồng, ảnh xe cho thuê / xe cũ và ảnh báo cáo kiểm định. **Giấy tờ cá nhân** (CCCD, GPLX, hồ sơ đối tác, giấy tờ xe cũ, ảnh bàn giao xe thuê, ảnh cứu hộ, ảnh đơn hàng, avatar) luôn dùng link có chữ ký, hết hạn sau 1 giờ.
+- Link có chữ ký trỏ về **API của CRM** (`PUBLIC_API_URL/api/files/raw/…`), API đọc file từ R2 rồi trả về: trình duyệt không gọi thẳng `*.r2.cloudflarestorage.com` (không cần cấu hình CORS cho bucket). Vì vậy `PUBLIC_API_URL` trong `.env` phải đúng tên miền đang dùng (VD `https://crm.tencongty.vn`).
+- Ảnh không hiện (ô ảnh hỏng): mở ảnh trong tab mới xem thông báo, và xem log: `docker compose -f deploy/docker-compose.prod.yml logs api | grep "Không đọc được file"` (thường do sai `S3_BUCKET`, khoá R2 không có quyền đọc, hoặc ảnh tải lên khi còn cấu hình cũ).
 - Lưu ý: khi bucket có Custom Domain công khai, ai biết đúng đường dẫn vẫn mở được file qua domain đó. Đường dẫn chứa mã ngẫu nhiên (UUID) nên không đoán được và R2 không cho liệt kê file; hệ thống không bao giờ đưa link CDN của giấy tờ cá nhân ra ngoài. Muốn chặn tuyệt đối, dùng bucket riêng không gắn Custom Domain (để trống `S3_PUBLIC_URL`).
 
 ## Nhắc lịch tự động (App / Zalo / SMS)

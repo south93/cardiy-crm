@@ -49,13 +49,22 @@ describe('Lưu file trên S3', () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  it('tải ảnh lên S3, link ký sẵn (presigned) tải về đúng nội dung', async () => {
+  it('tải ảnh lên S3; trình duyệt tải lại qua API bằng link có chữ ký (không gọi thẳng kho S3/R2)', async () => {
     const { token } = await login(app, PHONES.owner);
-    const up = await request(app.getHttpServer()).post('/api/files').set(bearer(token)).attach('file', PNG, 's3.png').expect(201);
-    expect(up.body.url).toContain(`${endpoint}/${bucket}/`);
-    expect(up.body.url).toContain('X-Amz-Signature=');
-    const res = await fetch(up.body.url);
-    expect(res.status).toBe(200);
-    expect(Buffer.compare(Buffer.from(await res.arrayBuffer()), PNG)).toBe(0);
+    const http = app.getHttpServer();
+    const up = await request(http).post('/api/files').set(bearer(token)).attach('file', PNG, 's3.png').expect(201);
+    expect(up.body.url).not.toContain(endpoint);
+    const u = new URL(up.body.url);
+    expect(u.pathname).toBe(`/api/files/raw/${up.body.id}`);
+    const res = await request(http).get(u.pathname + u.search).buffer(true).parse((r, cb) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => cb(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect(res.headers['content-type']).toContain('image/png');
+    expect(Buffer.compare(res.body as Buffer, PNG)).toBe(0);
+    // Sửa chữ ký / hết hạn → từ chối
+    await request(http).get(`${u.pathname}?exp=${u.searchParams.get('exp')}&sig=sai`).expect(403);
+    await request(http).get(`${u.pathname}?exp=1&sig=${u.searchParams.get('sig')}`).expect(403);
   });
 });
