@@ -1,29 +1,17 @@
-import {
-  Controller,
-  ForbiddenException,
-  Get,
-  NotFoundException,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Query,
-  Req,
-  Res,
-  UploadedFile,
-  UseInterceptors,
-} from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 import { CurrentAuth, Public, RequirePermissions } from '../common/auth.decorators';
 import { clientIp, type RequestAuth } from '../common/request-auth';
 import { PrismaService } from '../prisma/prisma.service';
 import { FilesService } from './files.service';
-import { LocalStorage } from './storage';
 
 const HARD_LIMIT_BYTES = 25 * 1024 * 1024;
 
 @Controller('files')
 export class FilesController {
+  private readonly logger = new Logger(FilesController.name);
+
   constructor(
     private readonly files: FilesService,
     private readonly prisma: PrismaService,
@@ -42,19 +30,20 @@ export class FilesController {
     return this.files.getForTenant(id, auth.tenantId);
   }
 
-  /** Chỉ dùng khi lưu cục bộ: phục vụ file qua link có chữ ký + hạn dùng. */
+  /** Phục vụ file (ổ đĩa VPS hoặc S3/R2) qua link có chữ ký + hạn dùng: trình duyệt không gọi thẳng kho lưu trữ. */
   @Public()
   @Get('raw/:id')
   async raw(@Param('id', ParseUUIDPipe) id: string, @Query('exp') exp: string, @Query('sig') sig: string, @Res() res: Response) {
     const driver = this.files.driver;
-    if (!(driver instanceof LocalStorage)) throw new NotFoundException();
-    if (!sig || !driver.verify(id, Number(exp), sig)) throw new ForbiddenException('Link đã hết hạn hoặc không hợp lệ');
+    if (!sig || !driver.signer.verify(id, Number(exp), sig)) throw new ForbiddenException('Link đã hết hạn hoặc không hợp lệ');
     const f = await this.prisma.fileObject.findUnique({ where: { id } });
     if (!f) throw new NotFoundException();
     let body: Buffer;
     try {
       body = await driver.read(f.storageKey);
-    } catch {
+    } catch (e) {
+      // Ghi lý do (VD sai bucket / khoá R2) để chẩn đoán: docker compose logs api
+      this.logger.warn(`Không đọc được file ${id} (${f.storageKey}) từ kho lưu trữ: ${(e as Error).name ?? ''} ${(e as Error).message}`);
       throw new NotFoundException('File không còn trên máy chủ lưu trữ');
     }
     res.setHeader('Content-Type', f.mime);

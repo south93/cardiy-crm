@@ -134,4 +134,29 @@ test.describe('Hiện trạng tiếp nhận & Hình ảnh 2 đầu lệnh sửa 
     await expect(page.getByTestId('owner-photos-kiem_tra-item')).toHaveCount(1);
     await expect(page.getByTestId('owner-photos-hoan_tat-item')).toHaveCount(1);
   });
+
+  test('khách chưa có xe vẫn chụp được ảnh tiếp nhận khi tạo đơn; ảnh hiển thị được (tải qua API)', async ({ page }) => {
+    await loginUI(page, PHONES.sales);
+    await page.goto('/ban-hang');
+    await page.getByRole('button', { name: 'Khách mới' }).click();
+    const form = page.locator('#customer-form');
+    await form.getByLabel('Họ tên / cách gọi').fill('Anh Mua Phụ Tùng Lẻ');
+    await form.getByLabel('Số điện thoại', { exact: true }).fill(randomPhone());
+    await form.getByLabel('Thêm xe của khách').uncheck();
+    await form.getByRole('button', { name: 'Thêm khách và chọn' }).click();
+    await expect(page.getByTestId('picked-customer')).toContainText('Anh Mua Phụ Tùng Lẻ');
+
+    await expect(page.getByTestId('intake-draft-card')).toBeVisible();
+    await page.getByTestId('intake-draft-file-input').setInputFiles({ name: 'hang-mang-den.png', mimeType: 'image/png', buffer: PNG });
+    const draftImg = page.getByTestId('intake-draft-photo-grid').locator('img').first();
+    await expect(draftImg).toBeVisible();
+    // Ảnh phải tải được thật (không phải ô ảnh hỏng)
+    await expect.poll(() => draftImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+
+    await page.getByTestId('create-order').click();
+    await expect(page.getByTestId('order-total')).toBeVisible();
+    const imgs = page.getByTestId('order-media-card').locator('img');
+    await expect(imgs.first()).toBeVisible();
+    await expect.poll(() => imgs.evaluateAll((els) => els.length > 0 && els.every((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  });
 });

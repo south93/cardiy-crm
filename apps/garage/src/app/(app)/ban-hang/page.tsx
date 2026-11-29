@@ -105,9 +105,9 @@ function NewOrder() {
           technicianId: technicianId || null,
           orderDiscount: parseMoney(discount),
           items: draftsToPayload(rows),
-          intake: vehicle ? intakeDraftToPayload(intake) : null,
+          intake: intakeDraftToPayload(intake),
           intakePhotos:
-            vehicle && intakePhotos.length
+            intakePhotos.length
               ? intakePhotos.map((p) => ({ fileId: p.fileId, tag: p.tag, caption: p.caption }))
               : null,
         },
@@ -246,7 +246,8 @@ function NewOrder() {
         </Field>
         </Card>
 
-        {vehicle && (
+        {/* Chụp ảnh / ghi hiện trạng ngay khi đã chọn khách (khách nhiều xe chưa chọn xe vẫn chụp được) */}
+        {customer && (
           <IntakeDraftCard
             intake={intake}
             onIntakeChange={setIntake}
