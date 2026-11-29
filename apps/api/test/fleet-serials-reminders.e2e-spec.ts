@@ -215,6 +215,50 @@ describe('Nhắc lịch tự động (App/Zalo/SMS), Hạn phù hiệu, Theo dõ
     expect(run2.body.skipped).toBeGreaterThanOrEqual(4);
   });
 
+  it('hơn 200 việc đến hạn: việc phía sau vẫn được nhắc qua các lượt, không gửi trùng, bỏ qua mốc quá hạn quá 30 ngày', async () => {
+    // Bật SMS giả lập, chỉ gửi kênh SMS
+    await request(http)
+      .put('/api/sms/settings')
+      .set(bearer(owner))
+      .send({ enabled: true, provider: 'ESMS', mode: 'development', brandname: 'CARDIY', templateText: '[{garage_name}] {care_title} ({due_date})' })
+      .expect(200);
+    await request(http).put('/api/care/settings').set(bearer(owner)).send({ badgeDays: 30, autoAppEnabled: false, autoSmsEnabled: true, autoZaloEnabled: false, sendHourVn: 0 }).expect(200);
+    const cust = await request(http)
+      .post('/api/customers')
+      .set(bearer(owner))
+      .send({ name: `Khách nhiều nhắc ${TAG}`, phone: randomPhone() })
+      .expect(201);
+    const c = await prisma.customer.findUniqueOrThrow({ where: { id: cust.body.id } });
+    // 230 mốc bảo dưỡng đến hạn trong 20 ngày gần đây (trong khung tự động nhắc 30 ngày); thêm 1 mốc quá hạn 60 ngày
+    const N = 230;
+    await prisma.careTask.createMany({
+      data: Array.from({ length: N + 1 }, (_, i) => ({
+        tenantId: c.tenantId,
+        customerId: c.id,
+        kind: 'BAO_DUONG' as const,
+        refKey: i === N ? `BAO_DUONG:${TAG}:cu` : `BAO_DUONG:${TAG}:${i}`,
+        title: `Bảo dưỡng định kỳ ${TAG} #${i}`,
+        dueDate: new Date(`${ymd(daysFromNow(i === N ? -60 : -1 - (i % 20)))}T00:00:00Z`),
+      })),
+    });
+    const sentCount = () => prisma.reminderDispatch.count({ where: { tenantId: c.tenantId, dedupeKey: { startsWith: `SMS:BAO_DUONG:${TAG}:` } } });
+    let reached = false;
+    for (let run = 0; run < 15 && !reached; run++) {
+      await request(http).post('/api/care/auto-reminders/run').set(bearer(owner)).send({}).expect(200);
+      reached = (await sentCount()) >= N;
+    }
+    expect(reached).toBe(true);
+    const mine = await prisma.reminderDispatch.findMany({ where: { tenantId: c.tenantId, dedupeKey: { startsWith: `SMS:BAO_DUONG:${TAG}:` } } });
+    // Đủ 230 mốc trong khung 30 ngày; mốc quá hạn 60 ngày không tự gửi
+    expect(mine).toHaveLength(N);
+    expect(mine.some((d) => d.dedupeKey.endsWith(':cu'))).toBe(false);
+    expect(mine.every((d) => d.attempts === 1 && d.status === 'SIMULATED')).toBe(true);
+    // Chạy thêm lượt nữa: không gửi lại mốc nào đã gửi
+    await request(http).post('/api/care/auto-reminders/run').set(bearer(owner)).send({}).expect(200);
+    const again = await prisma.reminderDispatch.findMany({ where: { tenantId: c.tenantId, dedupeKey: { startsWith: `SMS:BAO_DUONG:${TAG}:` } } });
+    expect(again.every((d) => d.attempts === 1)).toBe(true);
+  });
+
   it('quản lý vòng đời Sê-ri Lốp / Ắc quy / Pin Lithium: lắp mới → đảo vị trí → chuyển sang xe khác → tra cứu bảo hành theo biển số & sê-ri → đổi bảo hành', async () => {
     const plateA = randomPlate();
     const plateB = randomPlate();

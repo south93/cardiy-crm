@@ -57,6 +57,12 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+      AI_PROVIDER: ${AI_PROVIDER:-heuristic}
+      AI_API_URL: ${AI_API_URL:-https://api.openai.com/v1/chat/completions}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-600}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-2000}
       SEED_DEMO: ${SEED_DEMO:-false}
     volumes:
       - files:/app/storage

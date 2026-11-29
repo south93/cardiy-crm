@@ -161,7 +161,8 @@ export class CommunityService {
     private readonly redis: RedisService,
   ) {}
 
-  private url = (id: string | null | undefined) => (id ? this.files.signedUrl(id).catch(() => null) : Promise.resolve(null));
+  /** Ảnh hiển thị công khai trên sàn: được dùng link CDN */
+  private url = (id: string | null | undefined) => (id ? this.files.signedUrl(id, { public: true }).catch(() => null) : Promise.resolve(null));
 
   private async platformTenantId(tx: Db = this.prisma): Promise<string> {
     if (this.cachedPlatformId) return this.cachedPlatformId;

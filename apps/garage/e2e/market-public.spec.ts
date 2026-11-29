@@ -2,7 +2,7 @@ import { expect, request as pwRequest, test } from '@playwright/test';
 import { PHONES } from './helpers';
 
 const API = `http://localhost:${process.env.API_PORT ?? 4000}/api`;
-const tag = `W${Date.now().toString(36).toUpperCase()}`;
+const tag = `W${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 const code = `LOP-WEB-${tag}`;
 const hours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '07:00', close: '18:00', closed: false }));
 

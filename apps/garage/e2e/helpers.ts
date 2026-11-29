@@ -15,6 +15,9 @@ export const PHONES = {
 
 /** Đăng nhập qua giao diện và chờ vào được ứng dụng. */
 export async function loginUI(page: Page, phone: string, password = DEMO_PASSWORD, next?: string) {
+  // Bỏ phiên cũ trước khi đăng nhập: bấm "Đăng xuất" ngay trước đó có thể chưa kịp xoá cookie,
+  // trang đăng nhập sẽ tự chuyển vào app bằng phiên cũ và không hiện form.
+  await page.context().clearCookies();
   await page.goto(next ? `/dang-nhap?next=${encodeURIComponent(next)}` : '/dang-nhap');
   const form = page.getByTestId('login-form');
   await form.getByLabel('Số điện thoại').fill(phone);

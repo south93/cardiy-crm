@@ -24,7 +24,7 @@ describe('Vòng 4.1: Cứu hộ SOS (M33, F5, S6, A1.09, A2.10, A3.43, A5, A7.21
   let cn1Id: string;
 
   const hours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '07:00', close: '18:00', closed: false }));
-  const tag = `SOS${Date.now().toString(36).toUpperCase()}`;
+  const tag = `SOS${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
   beforeAll(async () => {
     app = await createApp();

@@ -27,6 +27,8 @@ import { CurrentAuth, RequirePermissions } from '../common/auth.decorators';
 import { clientIp, type RequestAuth } from '../common/request-auth';
 import { ZodPipe } from '../common/zod.pipe';
 import { AppConfig } from '../config/app-config';
+import { RedisService } from '../redis/redis.service';
+import { reserveLlmCall } from './llm-budget';
 import { MarketplaceModule } from '../marketplace/marketplace.module';
 import { OrdersModule } from '../orders/orders.module';
 import { OwnerModule } from '../owner/owner';
@@ -117,6 +119,7 @@ export class AiService {
     private readonly config: AppConfig,
     private readonly audit: AuditService,
     private readonly orders: OrdersService,
+    private readonly redis: RedisService,
   ) {}
 
   private assertGarage(a: Access) {
@@ -139,6 +142,10 @@ export class AiService {
   /** Gọi HTTP LLM tương thích OpenAI nếu được cấu hình; lỗi hoặc timeout tự động fallback về bộ suy luận nội bộ */
   private async callExternalLlmIfConfigured(systemPrompt: string, sanitizedUserContext: string): Promise<{ text: string; provider: 'http' } | null> {
     if (this.config.get('AI_PROVIDER') !== 'http' || !this.config.get('AI_API_KEY')) return null;
+    if (!(await reserveLlmCall(this.redis, this.config.get('AI_DAILY_LIMIT')))) {
+      this.logger.warn('Đã hết lượt gọi AI trong ngày (AI_DAILY_LIMIT), dùng bộ suy luận nội bộ');
+      return null;
+    }
     try {
       const res = await fetch(this.config.get('AI_API_URL'), {
         method: 'POST',
@@ -149,6 +156,7 @@ export class AiService {
         body: JSON.stringify({
           model: this.config.get('AI_MODEL'),
           temperature: 0.2,
+          max_tokens: this.config.get('AI_MAX_TOKENS'),
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: sanitizedUserContext },

@@ -27,7 +27,7 @@ describe('Vòng 4.2: Thuê xe tự lái (M31, F9, S8, D5, A1.08, A2.08, A3.60, A
   let partner: string;
   let cn1Id: string;
 
-  const tag = `TX${Date.now().toString(36).toUpperCase()}`;
+  const tag = `TX${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
   beforeAll(async () => {
     app = await createApp();

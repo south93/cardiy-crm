@@ -6,10 +6,16 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { SmsService } from '../sms/sms';
 import { ZaloService } from '../zalo/zalo';
-import { vnToday } from './care-rules';
+import { addDays, reminderDecision, vnToday } from './care-rules';
 import { CareService } from './care.service';
 
 const TICK_INTERVAL_MS = 15 * 60_000;
+/** Mỗi lượt quét: tối đa 200 việc được gửi mới, đọc mỗi trang 200 việc, tối đa 25 trang (5.000 việc) */
+const REMINDER_BATCH = 200;
+const REMINDER_PAGE_SIZE = 200;
+const REMINDER_MAX_PAGES = 25;
+/** Không tự động nhắc mốc đã quá hạn lâu hơn số ngày này (tránh làm phiền khách cũ) */
+const REMINDER_LOOKBACK_DAYS = 30;
 
 @Injectable()
 export class AutoReminderService implements OnModuleInit, OnModuleDestroy {
@@ -106,6 +112,8 @@ export class AutoReminderService implements OnModuleInit, OnModuleDestroy {
         status: data.status,
         body: data.body,
         error: data.error?.slice(0, 500) ?? null,
+        attempts: { increment: 1 },
+        lastAttemptAt: new Date(),
       },
     });
   }
@@ -124,182 +132,200 @@ export class AutoReminderService implements OnModuleInit, OnModuleDestroy {
         ? { OR: [{ branchId: null }, { branchId: { in: opts.branchIds } }] }
         : {};
 
-    const tasks = await this.prisma.careTask.findMany({
-      where: {
-        tenantId,
-        status: { in: ['CAN_GOI', 'GOI_LAI'] },
-        dueDate: { lte: today },
-        OR: [{ kind: { in: ['DANG_KIEM', 'BAO_HIEM', 'BAO_DUONG'] } }, { refKey: { startsWith: 'PHU_HIEU:' } }],
-        AND: [branchFilter],
-      },
-      include: {
-        customer: { include: { appLink: { select: { userId: true } } } },
-      },
-      take: 200,
-    });
-
-    if (!tasks.length) {
-      return { scanned: 0, appSent: 0, zaloSent: 0, smsSent: 0, skipped: 0 };
-    }
-
     const garageName = await this.sms.garageName(tenantId);
-    const vehicleIds = [...new Set(tasks.map((t) => t.vehicleId).filter((x): x is string => !!x))];
-    const branchIds = [...new Set(tasks.map((t) => t.branchId).filter((x): x is string => !!x))];
-
-    const [vehicles, branches, sentDispatches] = await Promise.all([
-      vehicleIds.length
-        ? this.prisma.vehicle.findMany({ where: { id: { in: vehicleIds } }, select: { id: true, plateNo: true, make: true, model: true } })
-        : [],
-      branchIds.length
-        ? this.prisma.branch.findMany({ where: { id: { in: branchIds } }, select: { id: true, name: true, phone: true } })
-        : [],
-      this.prisma.reminderDispatch.findMany({
-        where: { tenantId, status: { in: ['SENT', 'SIMULATED'] } },
-        select: { dedupeKey: true },
-      }),
-    ]);
-
-    const vehMap = new Map(vehicles.map((v) => [v.id, v]));
-    const brMap = new Map(branches.map((b) => [b.id, b]));
-    const alreadySent = new Set(sentDispatches.map((d) => d.dedupeKey));
-
     let appSent = 0;
     let zaloSent = 0;
     let smsSent = 0;
     let skipped = 0;
+    let scanned = 0;
+    let attempted = 0;
+    let cursor: string | undefined;
 
-    for (const t of tasks) {
-      const veh = t.vehicleId ? vehMap.get(t.vehicleId) : null;
-      const br = t.branchId ? brMap.get(t.branchId) : null;
-      const plate = veh ? formatPlate(veh.plateNo) : null;
-      const dueStr = this.fmtDateVn(t.eventDate ?? t.dueDate);
-      const dispatchKind = this.classifyKind(t.kind, t.refKey);
+    // Quét theo trang, mốc đến hạn sớm nhất trước. Việc đã gửi xong được bỏ qua nên không chiếm chỗ của việc sau;
+    // mỗi lượt gửi tối đa REMINDER_BATCH việc mới, quét tối đa REMINDER_MAX_PAGES trang.
+    for (let page = 0; page < REMINDER_MAX_PAGES && attempted < REMINDER_BATCH; page++) {
+      const tasks = await this.prisma.careTask.findMany({
+        where: {
+          tenantId,
+          status: { in: ['CAN_GOI', 'GOI_LAI'] },
+          // Chỉ tự động nhắc mốc đến hạn trong 30 ngày gần nhất; mốc cũ hơn để nhân viên gọi tay trong Lịch gọi
+          dueDate: { lte: today, gte: addDays(today, -REMINDER_LOOKBACK_DAYS) },
+          OR: [{ kind: { in: ['DANG_KIEM', 'BAO_HIEM', 'BAO_DUONG'] } }, { refKey: { startsWith: 'PHU_HIEU:' } }],
+          AND: [branchFilter],
+        },
+        include: {
+          customer: { include: { appLink: { select: { userId: true } } } },
+        },
+        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+        take: REMINDER_PAGE_SIZE,
+        ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+      });
+      if (!tasks.length) break;
+      cursor = tasks[tasks.length - 1]!.id;
+      scanned += tasks.length;
 
-      // 1. Kênh App Chủ xe
-      if (s.autoAppEnabled) {
-        const appKey = `APP:${t.refKey}`;
-        if (alreadySent.has(appKey)) {
-          skipped++;
-        } else if (t.customer.appLink?.userId) {
-          const title = plate ? `Nhắc lịch xe ${plate}` : 'Nhắc lịch chăm sóc xe';
-          const body = `${t.title}. Quý khách có thể đặt lịch kiểm tra trực tiếp trên ứng dụng cùng ${garageName}.`;
-          await this.prisma.ownerNotification.create({
-            data: {
-              userId: t.customer.appLink.userId,
+      const vehicleIds = [...new Set(tasks.map((t) => t.vehicleId).filter((x): x is string => !!x))];
+      const branchIds = [...new Set(tasks.map((t) => t.branchId).filter((x): x is string => !!x))];
+
+      const [vehicles, branches, sentDispatches] = await Promise.all([
+        vehicleIds.length
+          ? this.prisma.vehicle.findMany({ where: { id: { in: vehicleIds } }, select: { id: true, plateNo: true, make: true, model: true } })
+          : [],
+        branchIds.length
+          ? this.prisma.branch.findMany({ where: { id: { in: branchIds } }, select: { id: true, name: true, phone: true } })
+          : [],
+        this.prisma.reminderDispatch.findMany({
+          where: { tenantId, dedupeKey: { in: tasks.flatMap((t) => ['APP', 'ZALO', 'SMS'].map((c) => `${c}:${t.refKey}`)) } },
+          select: { dedupeKey: true, status: true, attempts: true, lastAttemptAt: true },
+        }),
+      ]);
+
+      const vehMap = new Map(vehicles.map((v) => [v.id, v]));
+      const brMap = new Map(branches.map((b) => [b.id, b]));
+      const prev = new Map(sentDispatches.map((d) => [d.dedupeKey, d]));
+      const now = new Date();
+      /** SEND = gửi; DONE = đã gửi xong; WAIT = lỗi lần trước, chưa tới lúc / hết lượt thử lại */
+      const decide = (key: string) => reminderDecision(prev.get(key), now);
+
+      for (const t of tasks) {
+        if (attempted >= REMINDER_BATCH) break;
+        let tried = false;
+        const veh = t.vehicleId ? vehMap.get(t.vehicleId) : null;
+        const br = t.branchId ? brMap.get(t.branchId) : null;
+        const plate = veh ? formatPlate(veh.plateNo) : null;
+        const dueStr = this.fmtDateVn(t.eventDate ?? t.dueDate);
+        const dispatchKind = this.classifyKind(t.kind, t.refKey);
+
+        // 1. Kênh App Chủ xe
+        if (s.autoAppEnabled) {
+          const appKey = `APP:${t.refKey}`;
+          if (decide(appKey) !== 'SEND') {
+            skipped++;
+          } else if (t.customer.appLink?.userId) {
+            tried = true;
+            const title = plate ? `Nhắc lịch xe ${plate}` : 'Nhắc lịch chăm sóc xe';
+            const body = `${t.title}. Quý khách có thể đặt lịch kiểm tra trực tiếp trên ứng dụng cùng ${garageName}.`;
+            await this.prisma.ownerNotification.create({
+              data: {
+                userId: t.customer.appLink.userId,
+                tenantId,
+                kind: 'REMINDER',
+                title,
+                body,
+              },
+            });
+            await this.upsertDispatch({
               tenantId,
-              kind: 'REMINDER',
+              branchId: t.branchId,
+              customerId: t.customerId,
+              vehicleId: t.vehicleId,
+              channel: 'APP',
+              kind: dispatchKind,
+              dedupeKey: appKey,
               title,
               body,
-            },
-          });
-          await this.upsertDispatch({
-            tenantId,
-            branchId: t.branchId,
-            customerId: t.customerId,
-            vehicleId: t.vehicleId,
-            channel: 'APP',
-            kind: dispatchKind,
-            dedupeKey: appKey,
-            title,
-            body,
-            status: 'SENT',
-          });
-          alreadySent.add(appKey);
-          appSent++;
-        }
-      }
-
-      // 2. Kênh Zalo ZNS
-      let zaloOk = false;
-      if (s.autoZaloEnabled) {
-        const zaloKey = `ZALO:${t.refKey}`;
-        if (alreadySent.has(zaloKey)) {
-          zaloOk = true;
-          skipped++;
-        } else {
-          const res = await this.zalo.send(
-            tenantId,
-            'CARE_REMINDER',
-            t.customer.phone,
-            {
-              customer_name: t.customer.name,
-              plate,
-              vehicle: veh ? [veh.make, veh.model].filter(Boolean).join(' ') || null : null,
-              care_title: t.title,
-              due_date: dueStr,
-              branch_name: br?.name ?? null,
-              branch_phone: br?.phone ?? null,
-              garage_name: garageName,
-              app_link: this.zalo.appLink(),
-            },
-            { refId: t.id },
-          );
-          if (res.status === 'SENT') {
-            zaloOk = true;
-            zaloSent++;
-            alreadySent.add(zaloKey);
+              status: 'SENT',
+            });
+            appSent++;
           }
-          await this.upsertDispatch({
-            tenantId,
-            branchId: t.branchId,
-            customerId: t.customerId,
-            vehicleId: t.vehicleId,
-            channel: 'ZALO',
-            kind: dispatchKind,
-            dedupeKey: zaloKey,
-            title: t.title,
-            body: `ZNS CARE_REMINDER → ${t.customer.phone ?? ''}`,
-            status: res.status === 'SENT' ? 'SENT' : res.status === 'FAILED' ? 'FAILED' : 'SKIPPED',
-            error: 'error' in res ? res.error : null,
-          });
         }
-      }
 
-      // 3. Kênh SMS (bật trực tiếp hoặc dự phòng khi Zalo lỗi)
-      const shouldSendSms = s.autoSmsEnabled || (s.smsFallbackWhenZaloFails && s.autoZaloEnabled && !zaloOk);
-      if (shouldSendSms) {
-        const smsKey = `SMS:${t.refKey}`;
-        if (alreadySent.has(smsKey)) {
-          skipped++;
-        } else {
-          const smsRes = await this.sms.send(
-            tenantId,
-            'CARE_REMINDER',
-            t.customer.phone,
-            {
-              customer_name: t.customer.name,
-              plate: plate ?? 'xe cua quy khach',
-              vehicle: veh ? [veh.make, veh.model].filter(Boolean).join(' ') : '',
-              care_title: t.title,
-              due_date: dueStr,
-              branch_name: br?.name ?? '',
-              branch_phone: br?.phone ?? '',
-              garage_name: garageName,
-            },
-            { refId: t.id },
-          );
-          if (smsRes.status === 'SENT' || smsRes.status === 'SIMULATED') {
-            smsSent++;
-            alreadySent.add(smsKey);
+        // 2. Kênh Zalo ZNS
+        let zaloOk = false;
+        if (s.autoZaloEnabled) {
+          const zaloKey = `ZALO:${t.refKey}`;
+          const zd = decide(zaloKey);
+          if (zd !== 'SEND') {
+            zaloOk = zd === 'DONE';
+            skipped++;
+          } else {
+            tried = true;
+            const res = await this.zalo.send(
+              tenantId,
+              'CARE_REMINDER',
+              t.customer.phone,
+              {
+                customer_name: t.customer.name,
+                plate,
+                vehicle: veh ? [veh.make, veh.model].filter(Boolean).join(' ') || null : null,
+                care_title: t.title,
+                due_date: dueStr,
+                branch_name: br?.name ?? null,
+                branch_phone: br?.phone ?? null,
+                garage_name: garageName,
+                app_link: this.zalo.appLink(),
+              },
+              { refId: t.id },
+            );
+            if (res.status === 'SENT') {
+              zaloOk = true;
+              zaloSent++;
+            }
+            await this.upsertDispatch({
+              tenantId,
+              branchId: t.branchId,
+              customerId: t.customerId,
+              vehicleId: t.vehicleId,
+              channel: 'ZALO',
+              kind: dispatchKind,
+              dedupeKey: zaloKey,
+              title: t.title,
+              body: `ZNS CARE_REMINDER → ${t.customer.phone ?? ''}`,
+              status: res.status === 'SENT' ? 'SENT' : res.status === 'FAILED' ? 'FAILED' : 'SKIPPED',
+              error: 'error' in res ? res.error : null,
+            });
           }
-          await this.upsertDispatch({
-            tenantId,
-            branchId: t.branchId,
-            customerId: t.customerId,
-            vehicleId: t.vehicleId,
-            channel: 'SMS',
-            kind: dispatchKind,
-            dedupeKey: smsKey,
-            title: t.title,
-            body: smsRes.content ?? `SMS → ${t.customer.phone ?? ''}`,
-            status: smsRes.status,
-            error: smsRes.error ?? null,
-          });
         }
+
+        // 3. Kênh SMS (bật trực tiếp hoặc dự phòng khi Zalo lỗi)
+        const shouldSendSms = s.autoSmsEnabled || (s.smsFallbackWhenZaloFails && s.autoZaloEnabled && !zaloOk);
+        if (shouldSendSms) {
+          const smsKey = `SMS:${t.refKey}`;
+          if (decide(smsKey) !== 'SEND') {
+            skipped++;
+          } else {
+            tried = true;
+            const smsRes = await this.sms.send(
+              tenantId,
+              'CARE_REMINDER',
+              t.customer.phone,
+              {
+                customer_name: t.customer.name,
+                plate: plate ?? 'xe cua quy khach',
+                vehicle: veh ? [veh.make, veh.model].filter(Boolean).join(' ') : '',
+                care_title: t.title,
+                due_date: dueStr,
+                branch_name: br?.name ?? '',
+                branch_phone: br?.phone ?? '',
+                garage_name: garageName,
+              },
+              { refId: t.id },
+            );
+            if (smsRes.status === 'SENT' || smsRes.status === 'SIMULATED') {
+              smsSent++;
+            }
+            await this.upsertDispatch({
+              tenantId,
+              branchId: t.branchId,
+              customerId: t.customerId,
+              vehicleId: t.vehicleId,
+              channel: 'SMS',
+              kind: dispatchKind,
+              dedupeKey: smsKey,
+              title: t.title,
+              body: smsRes.content ?? `SMS → ${t.customer.phone ?? ''}`,
+              status: smsRes.status,
+              error: smsRes.error ?? null,
+            });
+          }
+        }
+        if (tried) attempted++;
       }
+      if (tasks.length < REMINDER_PAGE_SIZE) break;
+
     }
 
-    return { scanned: tasks.length, appSent, zaloSent, smsSent, skipped };
+    return { scanned, appSent, zaloSent, smsSent, skipped };
   }
 
   /** Gửi thông báo nhắc trực tiếp vào hộp thư App Chủ xe cho 1 đầu việc trong Lịch gọi */

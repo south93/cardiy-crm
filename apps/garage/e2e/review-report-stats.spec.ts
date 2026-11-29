@@ -2,8 +2,9 @@ import { expect, request as pwRequest, test } from '@playwright/test';
 import { loginUI, PHONES, randomPhone } from './helpers';
 
 const API = `http://localhost:${process.env.API_PORT ?? 4000}/api`;
-const tag = `V35${Date.now().toString(36).toUpperCase()}`;
-const code = `LOP-RV-${tag}`;
+// Sinh mã mới mỗi lần chạy beforeAll (Playwright có thể chạy lại beforeAll trong cùng tiến trình)
+let tag = '';
+let code = '';
 const hours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '07:00', close: '18:00', closed: false }));
 
 let partnerToken = '';
@@ -11,6 +12,8 @@ let saToken = '';
 let offerId = '';
 
 test.beforeAll(async () => {
+  tag = `V35${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
+  code = `LOP-RV-${tag}`;
   const api = await pwRequest.newContext();
   const login = async (phone: string) =>
     (await (await api.post(`${API}/auth/login`, { data: { phone, password: 'Cardiy2026' } })).json()).accessToken as string;
@@ -105,7 +108,7 @@ test('khách xem tin & đánh giá sau khi mua, gửi phản ánh; đối tác t
   await expect(page.getByTestId('workspace-name')).toHaveText('Sàn CARDIY');
   await page.goto('/san/phan-anh');
   await page.getByLabel('Tìm phản ánh').fill(phone);
-  await page.getByTestId('platform-report-card').first().click();
+  await page.getByTestId('platform-report-card').filter({ hasText: reportDesc }).click(); // chờ danh sách lọc xong, đúng phản ánh của lần chạy này
   await page.getByTestId('ask-explanation-btn').click();
   await page.getByTestId('ask-explanation-input').fill('Đề nghị đối tác làm rõ khoản phụ phí cân bằng động');
   await page.getByTestId('confirm-ask-explanation').click();
@@ -149,7 +152,7 @@ test('khách xem tin & đánh giá sau khi mua, gửi phản ánh; đối tác t
   await expect(page.getByTestId('workspace-name')).toHaveText('Sàn CARDIY');
   await page.goto('/san/phan-anh');
   await page.getByLabel('Tìm phản ánh').fill(phone);
-  await page.getByTestId('platform-report-card').first().click();
+  await page.getByTestId('platform-report-card').filter({ hasText: reportDesc }).click(); // chờ danh sách lọc xong, đúng phản ánh của lần chạy này
   await page.getByTestId('resolve-report-btn').click();
   await page.getByTestId('resolve-violation-action').selectOption('NHAC_NHO');
   await page.getByTestId('resolve-note-input').fill('Đối tác đã hoàn phí cho khách, sàn nhắc nhở ghi rõ chi tiết dịch vụ');

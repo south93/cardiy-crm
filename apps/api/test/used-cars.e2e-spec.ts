@@ -40,7 +40,7 @@ describe('Vòng 4.3: Xe cũ & Kiểm định xe cũ (M32, F8, D5, A1.07, A2.09, 
   let cn1Id: string;
   let techMembershipId: string;
 
-  const tag = `XC${Date.now().toString(36).toUpperCase()}`;
+  const tag = `XC${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
   beforeAll(async () => {
     app = await createApp();

@@ -1,7 +1,7 @@
 import { devices, expect, test } from '@playwright/test';
 import { loginUI, PHONES, randomPhone, randomPlate } from './helpers';
 
-const tag = `MKUI${Date.now().toString(36).toUpperCase()}`;
+const tag = `MKUI${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
 test('giao xe tích 55 điểm & lên Hạng Bạc -> chủ xe bật đồng ý nhận tin & xuất dữ liệu (A2.13) -> CSKH tạo phân khúc & phát hành chiến dịch (A3.62) -> chủ xe nhận thông báo (A2.12) -> đổi điểm tại quầy', async ({
   page,

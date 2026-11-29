@@ -64,9 +64,10 @@ export class FilesService {
     return { id: row.id, name, mime, size: row.size, url: await this.driver.signedUrl(key, row.id, URL_TTL_SECONDS) };
   }
 
-  async signedUrl(fileId: string): Promise<string> {
+  /** Link xem file. Mặc định riêng tư (ký có hạn 1 giờ); `public: true` chỉ dùng cho ảnh hiển thị công khai trên sàn */
+  async signedUrl(fileId: string, opts?: { public?: boolean }): Promise<string> {
     const f = await this.prisma.fileObject.findUniqueOrThrow({ where: { id: fileId } });
-    return this.driver.signedUrl(f.storageKey, f.id, URL_TTL_SECONDS);
+    return this.driver.signedUrl(f.storageKey, f.id, URL_TTL_SECONDS, opts);
   }
 
   /** Lấy file của đúng tenant; file tenant khác coi như không tồn tại. */

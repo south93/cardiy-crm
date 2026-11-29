@@ -238,7 +238,10 @@ export class UsedCarsService {
     private readonly redis: RedisService,
   ) {}
 
+  /** Link riêng tư, có hạn 1 giờ (giấy tờ, ảnh bàn giao…) */
   private url = (id: string | null | undefined) => (id ? this.files.signedUrl(id).catch(() => null) : Promise.resolve(null));
+  /** Ảnh hiển thị công khai trên sàn: được dùng link CDN */
+  private publicUrl = (id: string | null | undefined) => (id ? this.files.signedUrl(id, { public: true }).catch(() => null) : Promise.resolve(null));
 
   private async platformTenantId(tx: Db = this.prisma): Promise<string> {
     if (this.cachedPlatformId) return this.cachedPlatformId;
@@ -292,7 +295,7 @@ export class UsedCarsService {
       createdAt: ap.createdAt,
       assignedMemberId: ap.assignedMemberId,
       assigneeName,
-      reportImages: await Promise.all(ap.reportImageIds.map(async (id) => ({ id, url: await this.url(id) }))),
+      reportImages: await Promise.all(ap.reportImageIds.map(async (id) => ({ id, url: await this.publicUrl(id) }))),
       garage: {
         tenantId: ap.tenantId,
         name: shop?.name ?? tenant?.name ?? '',
@@ -359,7 +362,7 @@ export class UsedCarsService {
       updatedAt: l.updatedAt,
       saved: opts?.savedIds ? opts.savedIds.has(l.id) : false,
       threadsCount,
-      images: await Promise.all(l.imageFileIds.map(async (id) => ({ id, url: await this.url(id) }))),
+      images: await Promise.all(l.imageFileIds.map(async (id) => ({ id, url: await this.publicUrl(id) }))),
       docImages:
         mode === 'PRIVILEGED'
           ? await Promise.all(l.docFileIds.map(async (id) => ({ id, url: await this.url(id) })))

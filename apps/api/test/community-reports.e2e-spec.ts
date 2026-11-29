@@ -21,7 +21,7 @@ describe('Vòng 4.4: Cộng đồng chủ xe & Báo cáo chuỗi KPI/SLA (M34, M
   let cn1Id: string;
   let cn2Id: string;
 
-  const tag = `CD${Date.now().toString(36).toUpperCase()}`;
+  const tag = `CD${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
   async function createOwnerAccount(name: string): Promise<string> {
     const cust = await request(http)

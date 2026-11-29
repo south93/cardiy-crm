@@ -100,7 +100,7 @@ export class CatalogService {
       specs: i.specs as { label: string; value: string }[],
       description: i.description,
       imageFileId: i.imageFileId,
-      imageUrl: i.imageFileId ? await this.files.signedUrl(i.imageFileId).catch(() => null) : null,
+      imageUrl: i.imageFileId ? await this.files.signedUrl(i.imageFileId, { public: true }).catch(() => null) : null,
       active: i.active,
     };
   }

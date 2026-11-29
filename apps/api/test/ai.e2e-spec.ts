@@ -17,7 +17,7 @@ describe('Vòng 5.2: Trợ lý AI nội bộ Garage — Tóm tắt xe, Gợi ý 
   let partner: string;
   let cn1Id: string;
 
-  const tag = `AI${Date.now().toString(36).toUpperCase()}`;
+  const tag = `AI${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
   beforeAll(async () => {
     app = await createApp();

@@ -141,3 +141,21 @@ Mọi tin gửi / lỗi xem ở **Cài đặt → Zalo → Tin đã gửi gần 
 - Web dựng trang sàn phía máy chủ, gọi API qua mạng nội bộ docker (`API_INTERNAL_URL=http://api:4000`, đã có trong `docker-compose.prod.yml`).
 - Gian hàng hiện trên sàn khi: đối tác đang hoạt động (đã nộp phí kỳ đầu) hoặc garage PLG, đã lưu hồ sơ gian hàng, có ít nhất 1 tin đang bán.
 - Muốn đưa lên Google: vào Google Search Console, thêm tên miền, gửi `https://<DOMAIN>/sitemap.xml`.
+
+## Trợ lý AI & chatbot (vòng 5.2, 5.3)
+
+- Mặc định `AI_PROVIDER=heuristic`: chạy bằng quy tắc nội bộ, không tốn phí.
+- Bật mô hình AI ngoài: trong `deploy/.env` đặt `AI_PROVIDER=http`, `AI_API_KEY=<khoá>`, tuỳ chọn `AI_MODEL`, `AI_API_URL` (API tương thích OpenAI Chat Completions), rồi chạy `bash deploy/update.sh`.
+- Giới hạn chi phí: `AI_MAX_TOKENS` (độ dài tối đa mỗi câu trả lời, mặc định 600) và `AI_DAILY_LIMIT` (tổng số lần gọi AI mỗi ngày cho cả chatbot và trợ lý, mặc định 2000). Vượt trần, hệ thống tự dùng quy tắc nội bộ tới hết ngày (giờ VN), khách không thấy lỗi. Chatbot công khai còn giới hạn 40 tin / giờ / IP.
+
+## Lưu file trên Cloudflare R2
+
+- `FILE_STORAGE=s3` + `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`.
+- `S3_PUBLIC_URL` (Custom Domain của bucket) chỉ dùng cho **ảnh hiển thị công khai**: ảnh gian hàng, tin đăng, danh mục, bài cộng đồng, ảnh xe cho thuê / xe cũ và ảnh báo cáo kiểm định. **Giấy tờ cá nhân** (CCCD, GPLX, hồ sơ đối tác, giấy tờ xe cũ, ảnh bàn giao xe thuê, ảnh cứu hộ, ảnh đơn hàng, avatar) luôn dùng link có chữ ký, hết hạn sau 1 giờ.
+- Lưu ý: khi bucket có Custom Domain công khai, ai biết đúng đường dẫn vẫn mở được file qua domain đó. Đường dẫn chứa mã ngẫu nhiên (UUID) nên không đoán được và R2 không cho liệt kê file; hệ thống không bao giờ đưa link CDN của giấy tờ cá nhân ra ngoài. Muốn chặn tuyệt đối, dùng bucket riêng không gắn Custom Domain (để trống `S3_PUBLIC_URL`).
+
+## Nhắc lịch tự động (App / Zalo / SMS)
+
+- Chạy mỗi 15 phút sau giờ gửi đã cài. Mỗi lượt gửi tối đa 200 khách mới, ưu tiên mốc đến hạn sớm nhất; các lượt sau gửi tiếp cho khách còn lại.
+- Chỉ tự động nhắc mốc đến hạn trong **30 ngày gần nhất**; mốc quá hạn lâu hơn vẫn nằm trong Lịch gọi để nhân viên gọi tay.
+- Tin gửi lỗi (Zalo / SMS) được gửi lại tối đa 3 lần, mỗi lần cách nhau ít nhất 4 giờ.

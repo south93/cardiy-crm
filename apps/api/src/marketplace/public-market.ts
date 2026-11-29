@@ -53,7 +53,8 @@ export class PublicMarketService {
     private readonly files: FilesService,
   ) {}
 
-  private url = (id: string | null | undefined) => (id ? this.files.signedUrl(id).catch(() => null) : Promise.resolve(null));
+  /** Ảnh hiển thị công khai trên sàn: được dùng link CDN */
+  private url = (id: string | null | undefined) => (id ? this.files.signedUrl(id, { public: true }).catch(() => null) : Promise.resolve(null));
 
   /** Gian hàng đang hiện trên sàn, kèm số tin đang bán và đánh giá */
   private async visibleShops(where: Prisma.ShopWhereInput = {}) {
