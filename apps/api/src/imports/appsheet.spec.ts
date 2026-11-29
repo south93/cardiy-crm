@@ -99,8 +99,10 @@ describe('Phân tích file khách hàng', () => {
   });
 
   it('nhiều dòng cùng SĐT → gộp 1 khách, gom đủ biển số', () => {
-    const r = analyze([row({ name: 'Anh Dũng', phone: '0792502520', plates: '61C30951' }), row({ name: 'Anh Dũng', phone: '792502520', plates: '61C30952' })]);
+    const r = analyze([row({ name: 'Anh Dũng', phone: '0792502520', plates: '61C30951', debt: '300.000' }), row({ name: 'Anh Dũng', phone: '792502520', plates: '61C30952', debt: '-100.000' })]);
     expect(r.summary).toMatchObject({ newCustomers: 1, mergedRows: 1, newVehicles: 2 });
+    // Mỗi dòng là một sổ công nợ: cộng dồn (âm = trả trước)
+    expect(r.plan.newCustomers[0]!.openingDebt).toBe(200_000);
   });
 
   it('SĐT rác + có biển → khách không SĐT; SĐT rác + không biển → lỗi bỏ qua', () => {

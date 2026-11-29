@@ -2888,3 +2888,43 @@ model StockLotMove {
   @@index([movementId])
   @@map("stock_lot_moves")
 }
+
+// ---------------- Chuyển dữ liệu: nhập toàn bộ file AppSheet ----------------
+
+/// Một lần nhập toàn bộ file AppSheet: xem trước → chạy nền theo từng bước (chạy lại được, không tạo trùng)
+model LegacyImport {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  /// XEM_TRUOC | DANG_NHAP | XONG | LOI
+  status     String    @default("XEM_TRUOC")
+  fileName   String    @map("file_name")
+  /// Số dòng từng sheet, số bản ghi sẽ tạo
+  summary    Json
+  /// Vấn đề phát hiện khi xem trước / khi nhập
+  issues     Json
+  /// Tiến độ: { steps: { BƯỚC: { status, created, skipped } }, heartbeat }
+  progress   Json      @default("{}")
+  error      String?
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+  startedAt  DateTime? @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  @@index([tenantId, createdAt])
+  @@map("legacy_imports")
+}
+
+/// Mã bản ghi AppSheet → bản ghi đã tạo (nhập lại không tạo trùng)
+model LegacyRef {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  /// Tên sheet: KHACH_HANG, XE, NCC, SAN_PHAM, DON_HANG, THU_CHI, LICH_SUA_CHUA, LICH_GOI
+  sheet     String
+  legacyId  String   @map("legacy_id")
+  entityId  String   @map("entity_id") @db.Uuid
+  importId  String   @map("import_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([tenantId, sheet, legacyId])
+  @@index([entityId])
+  @@map("legacy_refs")
+}

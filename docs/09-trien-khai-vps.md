@@ -159,3 +159,22 @@ Mọi tin gửi / lỗi xem ở **Cài đặt → Zalo → Tin đã gửi gần 
 - Chạy mỗi 15 phút sau giờ gửi đã cài. Mỗi lượt gửi tối đa 200 khách mới, ưu tiên mốc đến hạn sớm nhất; các lượt sau gửi tiếp cho khách còn lại.
 - Chỉ tự động nhắc mốc đến hạn trong **30 ngày gần nhất**; mốc quá hạn lâu hơn vẫn nằm trong Lịch gọi để nhân viên gọi tay.
 - Tin gửi lỗi (Zalo / SMS) được gửi lại tối đa 3 lần, mỗi lần cách nhau ít nhất 4 giờ.
+
+## Chuyển toàn bộ dữ liệu AppSheet sang CRM
+
+Làm **một lần**, sau khi cập nhật bản mới (`bash deploy/update.sh`) và đã có đủ chi nhánh CN1, CN2, CN3 trên CRM.
+
+1. Trên Google Sheets của AppSheet: **Tệp → Tải xuống → Microsoft Excel (.xlsx)** (cả file).
+2. Đăng nhập CRM bằng tài khoản chủ garage → **Khách hàng → Nhập dữ liệu → Nhập toàn bộ file .xlsx**.
+3. Chọn file → xem trước số liệu và danh sách vấn đề (tải được file Excel) → **Xác nhận nhập toàn bộ**.
+4. Màn hình hiện tiến độ 9 bước (khoảng 1–2 phút với ~11.000 đơn). Đóng trình duyệt vẫn chạy tiếp; mở lại trang để xem.
+
+Nhập gì / không nhập gì:
+
+- Nhập: nhà cung cấp (công nợ = `con_phai_tra`), khách hàng (công nợ = `phai_thu_kh`, âm = trả trước; trùng SĐT thì gộp và cộng dồn công nợ), xe, sản phẩm & nhóm hàng, tồn kho đầu kỳ (phiếu kiểm kê `PK` mỗi chi nhánh) và **lô** còn hàng (`LO_DATE`), toàn bộ **đơn hàng** (đã giao, đã thu đủ, giữ KTV và giá vốn từng dòng), **phiếu thu chi** (khoản mục "… (dữ liệu cũ)" cho thu bán hàng, thu công nợ, trả NCC), lịch hẹn từ hôm nay trở đi, cuộc gọi chăm sóc còn mở (việc "Khác", **không** tự nhắn tin cho khách).
+- Không nhập: sheet `USER` (tài khoản, mật khẩu: tạo nhân viên mới trên CRM), các sheet báo cáo / lọc / tạo đơn.
+- Chi nhánh CN5 gộp vào CN1; CN6–CN11 bỏ qua. Đơn không xác định được khách (khách lẻ) gom vào "Khách lẻ CNx (dữ liệu cũ)".
+- Đơn cũ **không** trừ kho, không tích điểm, không tạo nhắc bảo dưỡng.
+
+Nếu lỗi giữa chừng (VD máy chủ khởi động lại): mở lại trang, bấm **Nhập tiếp các bước còn lại**. Mỗi bước ghi trọn hoặc không ghi gì; nhập lại cùng file không tạo trùng. Khi đọc file, API dùng thêm khoảng 1 GB RAM trong 1–2 phút: VPS nên có từ 2 GB RAM trở lên.
+
