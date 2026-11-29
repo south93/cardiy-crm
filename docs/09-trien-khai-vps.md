@@ -205,6 +205,7 @@ Các bước (làm một lần):
    ```
 4. **Build lại** (bắt buộc: tên miền được gắn vào web lúc build): `bash deploy/update.sh`
 5. Kiểm tra: mở `https://philonggroup.com` (thấy trang sàn), `https://crm.philonggroup.com` (thấy đăng nhập CRM), `https://philonggroup.com/app/dang-nhap`.
+6. Trang chủ vẫn ra đăng nhập CRM? Chạy `bash deploy/kiem-tra-ten-mien.sh`: script kiểm tra từng bước (code, `.env`, biến trong container web, Caddy, DNS) và chỉ cách sửa mục chưa đạt.
 
 Sau khi đổi:
 

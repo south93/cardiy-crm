@@ -17,7 +17,17 @@ export function isCustomerPath(pathname: string): boolean {
   return pathname === '/' || /^\/(cho|app|dang-ky-doi-tac)(\/|$)/.test(pathname);
 }
 
-const bare = (host: string) => host.trim().toLowerCase().replace(/:\d+$/, '');
+/** Chuẩn hoá tên miền ghi trong .env / header: bỏ "https://", đường dẫn, cổng, dấu chấm cuối, ngoặc kép */
+export const bareHost = (host: string) =>
+  host
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/:\d+$/, '')
+    .replace(/\.$/, '');
+const bare = bareHost;
 
 /** Quyết định cho một yêu cầu: đi tiếp, viết lại đường dẫn (trang chủ = sàn) hay chuyển sang tên miền kia */
 export function routeHost(cfg: HostConfig, host: string, pathname: string, search = ''): HostRoute {
