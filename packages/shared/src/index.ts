@@ -7,3 +7,4 @@ export * from './inspection';
 export * from './export';
 export * from './html';
 
+export * from './host-routing';

@@ -1,17 +1,21 @@
-# Caddy trên VPS: tự xin chứng chỉ HTTPS (Let's Encrypt) cho tên miền.
-# Cài: sudo cp deploy/Caddyfile /etc/caddy/Caddyfile, sửa tên miền, rồi: sudo systemctl reload caddy
+# Caddy trên VPS: tự xin chứng chỉ HTTPS (Let's Encrypt) cho từng tên miền.
+# Cài: sudo cp deploy/Caddyfile /etc/caddy/Caddyfile, rồi: sudo systemctl reload caddy
 #
-# Thay demo.tencongty.vn bằng đúng giá trị DOMAIN trong deploy/.env
+# Tên miền phải khớp DOMAIN / CRM_DOMAIN trong deploy/.env và đã có bản ghi DNS (A) trỏ về IP VPS:
+#   philonggroup.com      → web sàn cho khách (trang chủ), app chủ xe (/app), đăng ký đối tác
+#   www.philonggroup.com  → chuyển về philonggroup.com
+#   crm.philonggroup.com  → CRM garage, cổng đối tác, quản trị sàn
+# Đổi sang tên miền khác: thay "philonggroup.com" ở 3 khối dưới. Chưa dùng tên miền CRM riêng thì xoá khối crm.
 
-demo.tencongty.vn {
+(cardiy) {
 	encode zstd gzip
 
-	# API
+	# API (mọi tên miền dùng chung một API)
 	handle /api/* {
 		reverse_proxy 127.0.0.1:4000
 	}
 
-	# Web quản trị
+	# Web (sàn, app chủ xe, CRM: middleware của web chia theo tên miền)
 	handle {
 		reverse_proxy 127.0.0.1:3000
 	}
@@ -30,4 +34,12 @@ demo.tencongty.vn {
 			roll_keep 5
 		}
 	}
+}
+
+philonggroup.com, crm.philonggroup.com {
+	import cardiy
+}
+
+www.philonggroup.com {
+	redir https://philonggroup.com{uri} permanent
 }
