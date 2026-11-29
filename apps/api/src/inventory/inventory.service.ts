@@ -93,13 +93,7 @@ export class InventoryService {
     let rows = await this.prisma.productCategory.findMany({ where: { tenantId: a.tenantId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
     if (!rows.length) {
       // Lần đầu: tạo bộ nhóm mẫu theo yêu cầu garage
-      await this.prisma.$transaction(async (tx) => {
-        if (await tx.productCategory.count({ where: { tenantId: a.tenantId } })) return;
-        for (const [i, [name, children]] of DEFAULT_CATEGORIES.entries()) {
-          const p = await tx.productCategory.create({ data: { tenantId: a.tenantId, name, sortOrder: i } });
-          await tx.productCategory.createMany({ data: children.map((c, j) => ({ tenantId: a.tenantId, parentId: p.id, name: c, sortOrder: j })) });
-        }
-      });
+      await this.prisma.$transaction((tx) => ensureDefaultCategories(tx, a.tenantId));
       rows = await this.prisma.productCategory.findMany({ where: { tenantId: a.tenantId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
     }
     const counts = new Map((await this.prisma.product.groupBy({ by: ['categoryId'], where: { tenantId: a.tenantId, deletedAt: null }, _count: true })).map((c) => [c.categoryId, c._count]));
@@ -564,5 +558,14 @@ export class InventoryService {
         note: m.note,
       })),
     };
+  }
+}
+
+/** Lần đầu (garage chưa có nhóm nào): tạo bộ nhóm sản phẩm mẫu. Gọi cả trước khi nhập dữ liệu cũ để nhóm mẫu không bị bỏ qua. */
+export async function ensureDefaultCategories(tx: Prisma.TransactionClient, tenantId: string) {
+  if (await tx.productCategory.count({ where: { tenantId } })) return;
+  for (const [i, [name, children]] of DEFAULT_CATEGORIES.entries()) {
+    const p = await tx.productCategory.create({ data: { tenantId, name, sortOrder: i } });
+    await tx.productCategory.createMany({ data: children.map((c, j) => ({ tenantId, parentId: p.id, name: c, sortOrder: j })) });
   }
 }

@@ -114,6 +114,16 @@ function ImportWizard() {
         Khách hàng
       </Link>
 
+      <Card className="flex flex-wrap items-center gap-3 border-brand-100 bg-brand-50/40 p-4">
+        <div className="min-w-0 flex-1 text-sm">
+          <div className="font-medium text-slate-800">Chuyển hẳn sang CRM?</div>
+          <div className="text-slate-600">Nhập một lần cả file Excel AppSheet: khách, xe, sản phẩm, tồn kho, đơn hàng, thu chi, NCC.</div>
+        </div>
+        <Link href="/khach-hang/nhap/toan-bo" data-testid="full-import-link">
+          <Button variant="outline">Nhập toàn bộ file .xlsx</Button>
+        </Link>
+      </Card>
+
       <Card className="p-5 lg:p-6">
         <CardTitle>Nhập dữ liệu từ AppSheet</CardTitle>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">

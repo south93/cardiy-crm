@@ -279,6 +279,8 @@ erDiagram
 
 > **Đã làm (chuẩn bị chuyển dữ liệu AppSheet):** `products.track_lots` bật quản lý theo lô cho hàng hoá. `stock_lots` = từng lô còn trong kho của một chi nhánh (`lot_no`, `unit_cost`, `qty_in`, `qty_left`, `received_at`, `source` = NHAP_HANG | CHUYEN_DEN | DIEU_CHINH | DAU_KY); `stock_lot_moves` ghi lần xuất nào lấy từ lô nào. Xuất kho hàng quản lý lô lấy lô nhập trước (FIFO), khoá dòng lô khi trừ; giá vốn của lần xuất = trung bình các lô đã lấy (thiếu lô thì phần thiếu lấy `products.cost_price`). Chuyển kho: chi nhánh nhận tạo lại đúng các lô đã xuất (giữ số lô, giá, ngày vào kho). `order_items.cost_price` = giá vốn chốt lúc giao xe (báo cáo lãi gộp dùng giá này, đơn cũ chưa chốt mới lấy giá vốn hiện tại); `order_items.technician_id` / `technician_name` = KTV làm từng hạng mục (tên dùng cho dữ liệu cũ chưa có tài khoản). `customers.opening_debt` âm = khách trả trước.
 
+> **Đã làm (nhập toàn bộ AppSheet):** `legacy_imports` = một lần nhập file .xlsx (`status` XEM_TRUOC | DANG_NHAP | XONG | LOI, `summary`, `issues`, `progress` từng bước + `heartbeat`). `legacy_refs` (`tenant_id`, `sheet`, `legacy_id` → `entity_id`) ghi bản ghi đã tạo từ mã AppSheet (NCC, khách không SĐT, khách lẻ, tồn đầu kỳ theo mã hàng + chi nhánh, đơn, lịch hẹn) để nhập lại không tạo trùng; đơn và phiếu thu chi còn dùng mã AppSheet (`id_dh`, `id_tc`) làm `code`. `customers.import_batch_id` / `vehicles.import_batch_id` trỏ tới lần nhập. Phiếu thu chi cũ dùng khoản mục `CU_THU_BAN_HANG`, `CU_THU_CONG_NO`, `CU_TRA_NCC` (không gắn `customer_id` / `supplier_id`).
+
 ```mermaid
 erDiagram
   catalog_products ||--o{ products : "liên kết SKU chuẩn"

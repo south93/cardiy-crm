@@ -18,7 +18,14 @@ export const CATEGORIES = {
   ],
 } as const;
 
-export const categoryLabel = (code: string) => [...CATEGORIES.THU, ...CATEGORIES.CHI].find((c) => c.code === code)?.label ?? code;
+/** Khoản mục chỉ có ở phiếu chuyển từ AppSheet (không chọn được khi lập phiếu mới, không gắn khách / NCC) */
+export const LEGACY_CATEGORIES = [
+  { code: 'CU_THU_BAN_HANG', label: 'Thu tiền bán hàng (dữ liệu cũ)' },
+  { code: 'CU_THU_CONG_NO', label: 'Thu công nợ khách (dữ liệu cũ)' },
+  { code: 'CU_TRA_NCC', label: 'Trả nhà cung cấp (dữ liệu cũ)' },
+] as const;
+
+export const categoryLabel = (code: string) => [...CATEGORIES.THU, ...CATEGORIES.CHI, ...LEGACY_CATEGORIES].find((c) => c.code === code)?.label ?? code;
 export const isCategory = (type: 'THU' | 'CHI', code: string) => CATEGORIES[type].some((c) => c.code === code);
 
 /**

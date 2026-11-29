@@ -382,7 +382,8 @@ export function analyzeCustomers(headers: string[], rows: string[][], existing: 
         if (!dup[k] && data[k]) dup[k] = data[k];
       }
       if (data.note) dup.note = [dup.note, data.note].filter(Boolean).join('\n');
-      if (!dup.openingDebt && data.openingDebt) dup.openingDebt = data.openingDebt;
+      // Mỗi dòng AppSheet là một sổ công nợ riêng: gộp khách thì cộng dồn công nợ
+      dup.openingDebt += data.openingDebt;
       if (data.name && searchKey(data.name) !== searchKey(dup.name)) {
         issues.push({ row: line, level: 'info', message: `Cùng SĐT ${phone} với tên "${dup.name}": gộp, tên "${data.name}" ghi vào ghi chú` });
         dup.note = [dup.note, `Tên khác: ${data.name}`].filter(Boolean).join('\n');

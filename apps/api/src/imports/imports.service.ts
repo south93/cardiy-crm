@@ -25,22 +25,8 @@ export class ImportsService {
     private readonly audit: AuditService,
   ) {}
 
-  private async loadExisting(tenantId: string): Promise<ExistingData> {
-    const [customers, vehicles, branches] = await Promise.all([
-      this.prisma.customer.findMany({ where: { tenantId, deletedAt: null, phone: { not: null } }, select: { id: true, phone: true } }),
-      this.prisma.vehicle.findMany({
-        where: { tenantId, deletedAt: null },
-        select: { id: true, plateNo: true, make: true, model: true, year: true, color: true, vin: true, tireSize: true, fuel: true, transmission: true, note: true, ownerships: { where: { toDate: null }, select: { customerId: true } } },
-      }),
-      this.prisma.branch.findMany({ where: { tenantId, deletedAt: null }, select: { code: true } }),
-    ]);
-    return {
-      customersByPhone: new Map(customers.map((c) => [c.phone!, c.id])),
-      vehiclesByPlate: new Map(
-        vehicles.map(({ id, plateNo, ownerships, ...filled }) => [plateNo, { id, ownerCustomerId: ownerships[0]?.customerId ?? null, filled }]),
-      ),
-      branchCodes: new Set(branches.map((b) => b.code)),
-    };
+  private loadExisting(tenantId: string): Promise<ExistingData> {
+    return loadExistingData(this.prisma, tenantId);
   }
 
   /** Bước 1: đọc file, phân tích, lưu kết quả xem trước. Chưa ghi dữ liệu khách / xe. */
@@ -150,71 +136,9 @@ export class ImportsService {
           }
         }
 
-        // Khách hàng
-        let first = 0;
-        if (plan.newCustomers.length) first = await reserveNumbers(tx, tenantId, 'customer', plan.newCustomers.length);
-        const now = new Date();
-        const customerRows = plan.newCustomers.map((c, i) => {
-          const code = customerCode(first + i);
-          return {
-            id: c.id,
-            tenantId,
-            code,
-            type: c.type,
-            name: c.name,
-            phone: c.phone,
-            email: c.email,
-            address: c.address,
-            taxCode: c.taxCode,
-            representative: c.representative,
-            note: c.note,
-            source: c.source,
-            branchId: c.branchCode ? (branchByCode.get(c.branchCode) ?? null) : null,
-            openingDebt: BigInt(c.openingDebt || 0),
-            createdAt: c.createdAt ? new Date(c.createdAt) : now,
-            createdBy: actor.userId,
-            importBatchId: b.id,
-            searchText: customerSearchText({ ...c, code }),
-          };
-        });
-        for (const part of chunks(customerRows)) await tx.customer.createMany({ data: part });
-
-        // Xe mới + chủ xe + số km
-        const vehicleRows = plan.newVehicles.map((v) => ({
-          id: v.id,
-          tenantId,
-          plateNo: v.plateNo,
-          plateValid: v.plateValid,
-          vin: v.vin ?? null,
-          make: v.make ?? null,
-          model: v.model ?? null,
-          year: v.year ?? null,
-          color: v.color ?? null,
-          fuel: v.fuel ?? null,
-          transmission: v.transmission ?? null,
-          tireSize: v.tireSize ?? null,
-          note: v.note ?? null,
-          odometerKm: v.km ?? null,
-          createdBy: actor.userId,
-          importBatchId: b.id,
-          searchText: vehicleSearchText({ plateNo: v.plateNo, vin: v.vin, make: v.make, model: v.model }),
-        }));
-        for (const part of chunks(vehicleRows)) await tx.vehicle.createMany({ data: part });
-        const ownerships = plan.newVehicles.filter((v) => v.ownerId).map((v) => ({ vehicleId: v.id, customerId: v.ownerId!, fromDate: now }));
-        for (const part of chunks(ownerships)) await tx.vehicleOwnership.createMany({ data: part });
-        const readings = plan.newVehicles.filter((v) => v.km).map((v) => ({ vehicleId: v.id, km: v.km!, source: 'IMPORT', recordedBy: actor.userId }));
-        for (const part of chunks(readings)) await tx.odometerReading.createMany({ data: part });
-
-        // Bổ sung thông tin xe đã có
-        for (const u of plan.vehicleUpdates) {
-          const v = await tx.vehicle.findFirst({ where: { id: u.vehicleId, tenantId }, include: { ownerships: { where: { toDate: null } } } });
-          if (!v) continue;
-          const merged = { plateNo: v.plateNo, vin: u.data.vin ?? v.vin, make: u.data.make ?? v.make, model: u.data.model ?? v.model };
-          const km = u.km && (v.odometerKm === null || u.km > v.odometerKm) ? u.km : null;
-          await tx.vehicle.update({ where: { id: v.id }, data: { ...u.data, ...(km ? { odometerKm: km } : {}), searchText: vehicleSearchText(merged) } });
-          if (km) await tx.odometerReading.create({ data: { vehicleId: v.id, km, source: 'IMPORT', recordedBy: actor.userId } });
-          if (u.setOwnerId && !v.ownerships.length) await tx.vehicleOwnership.create({ data: { vehicleId: v.id, customerId: u.setOwnerId, fromDate: now } });
-        }
+        const written = await writeCustomerPlan(tx, { tenantId, userId: actor.userId, batchId: b.id, branchByCode }, plan);
+        const customerRows = written.customerRows;
+        const vehicleRows = written.vehicleRows;
 
         await tx.importBatch.update({ where: { id: b.id }, data: { status: 'DONE', committedAt: new Date(), plan: undefined } });
         return {
@@ -233,4 +157,93 @@ export class ImportsService {
     await this.audit.log({ tenantId, actorId: actor.userId, action: 'import.committed', entity: 'import', entityId: b.id, after: { kind: b.kind, fileName: b.fileName, ...result }, ip });
     return result;
   }
+}
+
+/** Ghi khách, xe, chủ xe, số km theo kế hoạch đã phân tích (dùng chung cho nhập file khách / xe và nhập toàn bộ AppSheet) */
+export async function writeCustomerPlan(tx: Prisma.TransactionClient, ctx: { tenantId: string; userId: string; batchId: string; branchByCode: Map<string, string> }, plan: ImportPlan) {
+  // Khách hàng
+  let first = 0;
+  if (plan.newCustomers.length) first = await reserveNumbers(tx, ctx.tenantId, 'customer', plan.newCustomers.length);
+  const now = new Date();
+  const customerRows = plan.newCustomers.map((c, i) => {
+    const code = customerCode(first + i);
+    return {
+      id: c.id,
+      tenantId: ctx.tenantId,
+      code,
+      type: c.type,
+      name: c.name,
+      phone: c.phone,
+      email: c.email,
+      address: c.address,
+      taxCode: c.taxCode,
+      representative: c.representative,
+      note: c.note,
+      source: c.source,
+      branchId: c.branchCode ? (ctx.branchByCode.get(c.branchCode) ?? null) : null,
+      openingDebt: BigInt(c.openingDebt || 0),
+      createdAt: c.createdAt ? new Date(c.createdAt) : now,
+      createdBy: ctx.userId,
+      importBatchId: ctx.batchId,
+      searchText: customerSearchText({ ...c, code }),
+    };
+  });
+  for (const part of chunks(customerRows)) await tx.customer.createMany({ data: part });
+
+  // Xe mới + chủ xe + số km
+  const vehicleRows = plan.newVehicles.map((v) => ({
+    id: v.id,
+    tenantId: ctx.tenantId,
+    plateNo: v.plateNo,
+    plateValid: v.plateValid,
+    vin: v.vin ?? null,
+    make: v.make ?? null,
+    model: v.model ?? null,
+    year: v.year ?? null,
+    color: v.color ?? null,
+    fuel: v.fuel ?? null,
+    transmission: v.transmission ?? null,
+    tireSize: v.tireSize ?? null,
+    note: v.note ?? null,
+    odometerKm: v.km ?? null,
+    createdBy: ctx.userId,
+    importBatchId: ctx.batchId,
+    searchText: vehicleSearchText({ plateNo: v.plateNo, vin: v.vin, make: v.make, model: v.model }),
+  }));
+  for (const part of chunks(vehicleRows)) await tx.vehicle.createMany({ data: part });
+  const ownerships = plan.newVehicles.filter((v) => v.ownerId).map((v) => ({ vehicleId: v.id, customerId: v.ownerId!, fromDate: now }));
+  for (const part of chunks(ownerships)) await tx.vehicleOwnership.createMany({ data: part });
+  const readings = plan.newVehicles.filter((v) => v.km).map((v) => ({ vehicleId: v.id, km: v.km!, source: 'IMPORT', recordedBy: ctx.userId }));
+  for (const part of chunks(readings)) await tx.odometerReading.createMany({ data: part });
+
+  // Bổ sung thông tin xe đã có
+  for (const u of plan.vehicleUpdates) {
+    const v = await tx.vehicle.findFirst({ where: { id: u.vehicleId, tenantId: ctx.tenantId }, include: { ownerships: { where: { toDate: null } } } });
+    if (!v) continue;
+    const merged = { plateNo: v.plateNo, vin: u.data.vin ?? v.vin, make: u.data.make ?? v.make, model: u.data.model ?? v.model };
+    const km = u.km && (v.odometerKm === null || u.km > v.odometerKm) ? u.km : null;
+    await tx.vehicle.update({ where: { id: v.id }, data: { ...u.data, ...(km ? { odometerKm: km } : {}), searchText: vehicleSearchText(merged) } });
+    if (km) await tx.odometerReading.create({ data: { vehicleId: v.id, km, source: 'IMPORT', recordedBy: ctx.userId } });
+    if (u.setOwnerId && !v.ownerships.length) await tx.vehicleOwnership.create({ data: { vehicleId: v.id, customerId: u.setOwnerId, fromDate: now } });
+  }
+  return { customerRows, vehicleRows };
+}
+
+/** Khách (theo SĐT), xe (theo biển, kèm chủ hiện tại) và mã chi nhánh đang có: để nhập không tạo trùng */
+export async function loadExistingData(db: Prisma.TransactionClient | PrismaService, tenantId: string): Promise<ExistingData> {
+  const [customers, vehicles, branches] = await Promise.all([
+    db.customer.findMany({ where: { tenantId, deletedAt: null, phone: { not: null } }, select: { id: true, phone: true } }),
+    db.vehicle.findMany({
+      where: { tenantId, deletedAt: null },
+      select: { id: true, plateNo: true, make: true, model: true, year: true, color: true, vin: true, tireSize: true, fuel: true, transmission: true, note: true, ownerships: { where: { toDate: null }, select: { customerId: true } } },
+    }),
+    db.branch.findMany({ where: { tenantId, deletedAt: null }, select: { code: true } }),
+  ]);
+  return {
+    customersByPhone: new Map(customers.map((c) => [c.phone!, c.id])),
+    vehiclesByPlate: new Map(
+      vehicles.map(({ id, plateNo, ownerships, ...filled }) => [plateNo, { id, ownerCustomerId: ownerships[0]?.customerId ?? null, filled }]),
+    ),
+    branchCodes: new Set(branches.map((b) => b.code)),
+  };
 }
