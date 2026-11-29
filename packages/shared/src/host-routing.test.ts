@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { routeHost } from './host-routing';
+import { bareHost, routeHost } from './host-routing';
 
 const cfg = { marketHost: 'philonggroup.com', crmHost: 'crm.philonggroup.com' };
 
@@ -30,4 +30,13 @@ test('www chuyển về tên miền chính; crm. giữ CRM, trang khách chuyể
   assert.deepEqual(routeHost(cfg, 'crm.philonggroup.com', '/app/kich-hoat/abc'), { action: 'redirect', url: 'https://philonggroup.com/app/kich-hoat/abc' });
   // Tên miền khác (VD IP máy chủ, kiểm tra nội bộ): không đụng tới
   assert.deepEqual(routeHost(cfg, '127.0.0.1:3000', '/dang-nhap'), { action: 'next' });
+});
+
+test('tên miền ghi trong .env có "https://", dấu "/" cuối, ngoặc kép, chữ hoa vẫn nhận đúng', () => {
+  for (const raw of ['https://philonggroup.com', 'https://philonggroup.com/', '"philonggroup.com"', ' PhiLongGroup.com ', 'philonggroup.com.', 'http://philonggroup.com:443/cho']) {
+    assert.equal(bareHost(raw), 'philonggroup.com', raw);
+  }
+  const messy = { marketHost: 'https://philonggroup.com/', crmHost: 'https://crm.philonggroup.com' };
+  assert.deepEqual(routeHost(messy, 'philonggroup.com', '/'), { action: 'rewrite', path: '/cho' });
+  assert.deepEqual(routeHost(messy, 'philonggroup.com', '/dang-nhap'), { action: 'redirect', url: 'https://crm.philonggroup.com/dang-nhap' });
 });
