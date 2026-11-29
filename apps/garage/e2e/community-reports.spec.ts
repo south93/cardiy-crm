@@ -146,12 +146,25 @@ test('chủ garage xem Báo cáo chuỗi KPI/SLA (A3.80) -> chuyển sang Quản
   await expect(page.getByTestId('community-playlist-box')).toContainText('Chương 1');
 });
 
-test('điện thoại: khách mở Cộng đồng (/cho/cong-dong), chuyển tab Sách nói và xem danh mục chương', async ({ page }) => {
+test('điện thoại: khách mở Cộng đồng (/cho/cong-dong), chuyển tab Sách nói và xem danh mục chương', async ({ page, request }) => {
+  // Tự xuất bản 1 sách nói (không phụ thuộc test máy tính đã chạy trước hay chưa)
+  const api = process.env.API_URL ?? 'http://localhost:4000';
+  const owner = await (await request.post(`${api}/api/auth/login`, { data: { phone: PHONES.owner, password: 'Cardiy2026' } })).json();
+  const me = await (await request.get(`${api}/api/me`, { headers: { Authorization: `Bearer ${owner.accessToken}` } })).json();
+  const pf = me.memberships.find((m: { tenantType: string }) => m.tenantType === 'PLATFORM');
+  const sa = (await (await request.post(`${api}/api/auth/switch`, { headers: { Authorization: `Bearer ${owner.accessToken}` }, data: { membershipId: pf.membershipId } })).json()).accessToken as string;
+  const audioTitle = `Sách nói điện thoại ${tag}`;
+  const made = await request.post(`${api}/api/platform/community/editorial`, {
+    headers: { Authorization: `Bearer ${sa}` },
+    data: { type: 'AUDIO', topic: 'HANH_TRINH', title: audioTitle, summary: 'Nghe trên điện thoại', content: 'Sách nói kiểm thử giao diện điện thoại.', durationMinutes: 10, playlistItems: [{ title: 'Chương 1: Mở đầu', host: 'KS. Test', duration: '10:00' }] },
+  });
+  expect(made.status()).toBe(201);
+
   await page.goto('/cho/cong-dong');
   await expect(page.getByTestId('public-community-page')).toBeVisible();
 
   await page.getByRole('tab', { name: 'Sách nói' }).click();
-  const firstAudio = page.getByTestId('public-community-card').first();
+  const firstAudio = page.getByTestId('public-community-card').filter({ hasText: audioTitle });
   await expect(firstAudio).toBeVisible();
   await firstAudio.click();
 

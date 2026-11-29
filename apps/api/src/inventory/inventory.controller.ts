@@ -35,6 +35,7 @@ const productSchema = z.object({
   mfgYear: z.coerce.number().int().min(1990, 'Năm sản xuất không hợp lệ').max(new Date().getFullYear() + 1, 'Năm sản xuất không hợp lệ').optional().nullable(),
   note: text(2000),
   active: z.boolean().optional(),
+  trackLots: z.boolean().optional(),
 });
 const productCreate = productSchema.refine((v) => !v.mfgMonth || v.mfgYear, { message: 'Có tháng sản xuất thì cần nhập năm', path: ['mfgYear'] });
 const listSchema = z.object({
@@ -56,7 +57,7 @@ const docSchema = z.object({
   supplierId: z.string().uuid().optional().nullable(),
   refNo: text(50),
   note: text(1000),
-  lines: z.array(z.object({ productId: z.string().uuid(), quantity: qty.optional(), unitCost: money.optional(), countedQty: qty.optional() })).min(1, 'Phiếu chưa có dòng hàng nào').max(300),
+  lines: z.array(z.object({ productId: z.string().uuid(), quantity: qty.optional(), unitCost: money.optional(), countedQty: qty.optional(), lotNo: z.string().trim().max(40).nullable().optional() })).min(1, 'Phiếu chưa có dòng hàng nào').max(300),
 });
 const docList = z.object({
   type: z.enum(['NHAP', 'CHUYEN', 'DIEU_CHINH']).optional(),

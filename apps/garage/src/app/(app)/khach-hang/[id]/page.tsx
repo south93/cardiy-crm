@@ -127,6 +127,11 @@ function CustomerProfile() {
               <Badge tone="rose">Công nợ {fmtMoney(c.debt)}</Badge>
             </div>
           )}
+          {c.debt < 0 && (
+            <div className="mt-1" data-testid="customer-prepaid">
+              <Badge tone="mint">Khách trả trước {fmtMoney(-c.debt)}</Badge>
+            </div>
+          )}
         </div>
         {can('ro.manage') && (
           <Link href={`/ban-hang?customerId=${c.id}`}>
@@ -217,7 +222,7 @@ function CustomerProfile() {
               <Info label="Nguồn khách">{sourceLabel(c.source)}</Info>
               <Info label="Chi nhánh">{c.branch?.name}</Info>
               <Info label="Nhận tin chăm sóc">{c.marketingConsent ? 'Đã đồng ý' : 'Chưa đồng ý'}</Info>
-              <Info label="Công nợ ban đầu">{c.openingDebt ? fmtMoney(c.openingDebt) : null}</Info>
+              <Info label={c.openingDebt < 0 ? 'Trả trước ban đầu' : 'Công nợ ban đầu'}>{c.openingDebt ? fmtMoney(Math.abs(c.openingDebt)) : null}</Info>
               <Info label="Ghi chú">{c.note}</Info>
             </Card>
           )}

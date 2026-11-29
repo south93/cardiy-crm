@@ -24,9 +24,10 @@ export interface ProductFormValue {
   mfgYear: string;
   note: string;
   active: boolean;
+  trackLots: boolean;
 }
 
-export const emptyProduct = (categoryId = ''): ProductFormValue => ({ code: '', name: '', kind: 'PHU_TUNG', categoryId, brand: '', unit: '', salePrice: '', salePriceBd: '', vatPrice: '', costPrice: '', vehicleMakes: [], minStock: '', mfgMonth: '', mfgYear: '', note: '', active: true });
+export const emptyProduct = (categoryId = ''): ProductFormValue => ({ code: '', name: '', kind: 'PHU_TUNG', categoryId, brand: '', unit: '', salePrice: '', salePriceBd: '', vatPrice: '', costPrice: '', vehicleMakes: [], minStock: '', mfgMonth: '', mfgYear: '', note: '', active: true, trackLots: false });
 
 /** Chọn hãng xe dùng được: bấm chip hãng hay gặp, hoặc gõ thêm. Không chọn = dùng cho mọi xe. */
 function MakesField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
@@ -91,6 +92,7 @@ export function productPayload(v: ProductFormValue) {
     mfgYear: v.kind === 'PHU_TUNG' && v.mfgYear.trim() ? Number(v.mfgYear) : null,
     note: v.note.trim() || null,
     active: v.active,
+    trackLots: v.kind === 'PHU_TUNG' && v.trackLots,
   };
 }
 
@@ -179,6 +181,15 @@ export function ProductForm({ initial, categories, submitLabel, showCost, onSubm
         <MakesField value={v.vehicleMakes} onChange={(m) => set('vehicleMakes', m)} />
       </div>
       <Field label="Ghi chú" className="sm:col-span-2">{(id) => <Input id={id} value={v.note} onChange={(e) => set('note', e.target.value)} placeholder="VD: đời xe, thông số, vị trí kệ" />}</Field>
+      {v.kind === 'PHU_TUNG' && (
+        <Checkbox
+          className="sm:col-span-2"
+          checked={v.trackLots}
+          onChange={(e) => set('trackLots', e.target.checked)}
+          label="Quản lý theo lô (ghi số lô khi nhập hàng; xuất kho lấy lô nhập trước)"
+          data-testid="track-lots"
+        />
+      )}
       <Checkbox className="sm:col-span-2" checked={v.active} onChange={(e) => set('active', e.target.checked)} label="Đang bán (bỏ chọn để ẩn khỏi gợi ý khi tạo đơn)" />
       <div className="flex justify-end gap-2 sm:col-span-2">
         <Button type="button" variant="outline" onClick={onCancel}>

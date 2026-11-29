@@ -4,7 +4,7 @@ import { Prisma, type OrderItemKind, type PaymentMethod } from '@prisma/client';
 import { AccessService, type Access } from '../auth/access.service';
 import { AuditService } from '../audit/audit.service';
 import { reserveNumbers } from '../crm/counters';
-import { applyMovement } from '../inventory/stock';
+import { applyMovementWithCost } from '../inventory/stock';
 import { awardOrderLoyaltyPoints } from '../marketing/loyalty-helper';
 import { PrismaService } from '../prisma/prisma.service';
 import { MaintenanceService } from '../serials/serials';
@@ -25,6 +25,10 @@ export interface OrderItemInput {
   vatRate?: number;
   section?: string | null;
   productId?: string | null;
+  /** KTV làm hạng mục (membership của garage) */
+  technicianId?: string | null;
+  /** Tên KTV khi chưa có tài khoản (dữ liệu chuyển từ hệ thống cũ) */
+  technicianName?: string | null;
 }
 
 export interface OrderCreateInput {
@@ -110,6 +114,14 @@ export class OrdersService {
     if (!ids.length) return;
     const n = await tx.product.count({ where: { id: { in: ids }, tenantId, deletedAt: null } });
     if (n !== ids.length) throw new BadRequestException('Có hạng mục chọn sản phẩm không hợp lệ');
+  }
+
+  /** KTV theo dòng: phải là nhân viên đang làm của garage */
+  private async assertLineStaff(tx: Tx, tenantId: string, items: OrderItemInput[]) {
+    const ids = [...new Set(items.map((i) => i.technicianId).filter((x): x is string => !!x))];
+    if (!ids.length) return;
+    const n = await tx.membership.count({ where: { id: { in: ids }, tenantId, status: 'ACTIVE' } });
+    if (n !== ids.length) throw new BadRequestException('Có hạng mục chọn KTV không hợp lệ');
   }
 
   private totals(items: ItemInput[], orderDiscount: number) {
@@ -268,6 +280,8 @@ export class OrdersService {
         amount: money ? num(i.amount) : null,
         vatRate: i.vatRate,
         section: i.section,
+        technicianId: i.technicianId,
+        technicianName: i.technicianId ? (people.lineTechs.get(i.technicianId)?.name ?? null) : i.technicianName,
       })),
       subtotal: money ? num(o.subtotal) : null,
       orderDiscount: money ? num(o.orderDiscount) : null,
@@ -294,11 +308,19 @@ export class OrdersService {
     };
   }
 
-  private async staffNamesByUserOrMembership(o: { advisorId: string | null; technicianId: string | null; createdBy: string | null; payments: { createdBy: string | null }[]; history: { actorId: string | null }[] }) {
+  private async staffNamesByUserOrMembership(o: {
+    advisorId: string | null;
+    technicianId: string | null;
+    createdBy: string | null;
+    items?: { technicianId: string | null }[];
+    payments: { createdBy: string | null }[];
+    history: { actorId: string | null }[];
+  }) {
     const members = await this.staffNames([o.advisorId, o.technicianId].filter((x): x is string => !!x));
+    const lineTechs = await this.staffNames([...new Set((o.items ?? []).map((i) => i.technicianId).filter((x): x is string => !!x))]);
     const userIds = [...new Set([o.createdBy, ...o.payments.map((p) => p.createdBy), ...o.history.map((h) => h.actorId)].filter((x): x is string => !!x))];
     const users = new Map((await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } })).map((u) => [u.id, u.fullName]));
-    return { members, users };
+    return { members, users, lineTechs };
   }
 
   /** Nhân viên của chi nhánh để chọn người phụ trách / KTV */
@@ -345,6 +367,7 @@ export class OrdersService {
       await this.assertStaff(tx, a.tenantId, dto.advisorId);
       await this.assertStaff(tx, a.tenantId, dto.technicianId);
       await this.assertProducts(tx, a.tenantId, items);
+      await this.assertLineStaff(tx, a.tenantId, items);
 
       // Số km lúc tiếp nhận
       if (vehicle && dto.odometerKm != null) {
@@ -404,6 +427,8 @@ export class OrdersService {
       amount: BigInt(it.amount),
       vatRate: it.vatRate ?? 0,
       section: it.section?.trim() || null,
+      technicianId: it.technicianId ?? null,
+      technicianName: it.technicianId ? null : it.technicianName?.trim() || null,
       sortOrder: i,
     };
   }
@@ -451,6 +476,7 @@ export class OrdersService {
       if (num(o.insuranceAmount) > total) throw new ConflictException('Tổng tiền mới nhỏ hơn phần bảo hiểm thanh toán. Sửa phần bảo hiểm trước.');
       if (total < num(o.paid)) throw new ConflictException('Tổng tiền mới nhỏ hơn số đã thu. Huỷ bớt phiếu thu trước.');
       await this.assertProducts(tx, a.tenantId, items);
+      await this.assertLineStaff(tx, a.tenantId, items);
       await tx.orderItem.deleteMany({ where: { orderId: id } });
       await tx.orderItem.createMany({ data: items.map((it, i) => ({ ...this.itemRow(it, i), orderId: id })) });
       // Hạng mục đã đổi: báo giá đang chờ khách duyệt không còn đúng nữa
@@ -489,9 +515,15 @@ export class OrdersService {
         if (due > 0 && !dto.allowDebt) throw new ConflictException(`Khách còn nợ ${due.toLocaleString('vi-VN')} đ. Thu đủ hoặc xác nhận ghi công nợ.`);
         data.deliveredAt = now;
         // Giao xe: trừ kho chi nhánh cho phụ tùng chọn từ danh mục
-        const stocked = await tx.orderItem.findMany({ where: { orderId: id, kind: 'PHU_TUNG', product: { kind: 'PHU_TUNG' } } });
-        for (const it of stocked) {
-          await applyMovement(tx, { tenantId: a.tenantId, branchId: o.branchId, productId: it.productId!, kind: 'XUAT_BAN', quantity: it.quantity.neg(), orderId: id, note: `Xuất bán theo đơn ${o.code}`, actorId: a.userId });
+        // và chốt giá vốn từng dòng (hàng quản lý lô lấy theo lô nhập trước – FIFO)
+        const lines = await tx.orderItem.findMany({ where: { orderId: id, productId: { not: null } }, include: { product: { select: { kind: true, costPrice: true } } } });
+        for (const it of lines) {
+          let unitCost = it.product!.costPrice;
+          if (it.kind === 'PHU_TUNG' && it.product!.kind === 'PHU_TUNG') {
+            const out = await applyMovementWithCost(tx, { tenantId: a.tenantId, branchId: o.branchId, productId: it.productId!, kind: 'XUAT_BAN', quantity: it.quantity.neg(), orderId: id, note: `Xuất bán theo đơn ${o.code}`, actorId: a.userId });
+            unitCost = BigInt(out.unitCost);
+          }
+          await tx.orderItem.update({ where: { id: it.id }, data: { costPrice: unitCost } });
         }
         // Tự động tích điểm thưởng & xét nâng hạng thành viên cho khách hàng (Vòng 5.1 · M35)
         await awardOrderLoyaltyPoints(tx, {

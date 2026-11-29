@@ -277,6 +277,8 @@ erDiagram
 
 > **Đã làm (vòng 3.2), khác sơ đồ dự kiến:** sản phẩm chuẩn và dịch vụ chuẩn chung một bảng `catalog_items` (`kind` = PRODUCT | SERVICE, `code` = SKU / mã dịch vụ, thương hiệu là chữ, thông số `specs` dạng [{label, value}]); nhóm `catalog_categories` 2 cấp theo loại; `catalog_proposals` = đề xuất của garage. `shops` = hồ sơ gian hàng (1 / tenant, `slug` duy nhất, giờ mở cửa JSON). `offers`: chi nhánh bán lưu mảng `branch_ids` (chưa tách `offer_branches`); `product_id` (chỉ PLG) → tồn khả dụng = tổng `stock_levels` của các chi nhánh bán, tính khi đọc; đối tác dùng `manual_stock`. Trạng thái S5 không lưu HET_HANG: hết hàng = đang bán + tồn khả dụng 0. Chưa có giữ tồn cho đơn sàn (vòng 3.4), chưa liên kết `products.catalog_product_id`, chưa có bảng hãng / dòng xe tương thích.
 
+> **Đã làm (chuẩn bị chuyển dữ liệu AppSheet):** `products.track_lots` bật quản lý theo lô cho hàng hoá. `stock_lots` = từng lô còn trong kho của một chi nhánh (`lot_no`, `unit_cost`, `qty_in`, `qty_left`, `received_at`, `source` = NHAP_HANG | CHUYEN_DEN | DIEU_CHINH | DAU_KY); `stock_lot_moves` ghi lần xuất nào lấy từ lô nào. Xuất kho hàng quản lý lô lấy lô nhập trước (FIFO), khoá dòng lô khi trừ; giá vốn của lần xuất = trung bình các lô đã lấy (thiếu lô thì phần thiếu lấy `products.cost_price`). Chuyển kho: chi nhánh nhận tạo lại đúng các lô đã xuất (giữ số lô, giá, ngày vào kho). `order_items.cost_price` = giá vốn chốt lúc giao xe (báo cáo lãi gộp dùng giá này, đơn cũ chưa chốt mới lấy giá vốn hiện tại); `order_items.technician_id` / `technician_name` = KTV làm từng hạng mục (tên dùng cho dữ liệu cũ chưa có tài khoản). `customers.opening_debt` âm = khách trả trước.
+
 ```mermaid
 erDiagram
   catalog_products ||--o{ products : "liên kết SKU chuẩn"

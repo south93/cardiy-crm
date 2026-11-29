@@ -251,8 +251,9 @@ export class ReportsService {
           onTime += 1;
         }
         for (const it of o.items) {
-          if (it.kind === 'PHU_TUNG' && it.product) {
-            partsCost += Math.round(Number(it.quantity) * n(it.product.costPrice));
+          // Giá vốn chốt lúc giao xe (theo lô nếu có); đơn cũ chưa chốt thì lấy giá vốn hiện tại
+          if (it.kind === 'PHU_TUNG' && (it.costPrice !== null || it.product)) {
+            partsCost += Math.round(Number(it.quantity) * n(it.costPrice ?? it.product!.costPrice));
           }
         }
       }
@@ -326,6 +327,8 @@ export class ReportsService {
         }).length;
         const revenue = doneOrders.reduce((s, o) => s + n(o.total), 0);
         const appraisalsDone = completedAppraisals.filter((ap) => ap.assignedMemberId === m.id).length;
+        // Doanh thu theo dòng hạng mục KTV trực tiếp làm (đơn đã giao trong kỳ)
+        const lineRevenue = deliveredOrders.reduce((s, o) => s + o.items.filter((it) => it.technicianId === m.id).reduce((t, it) => t + n(it.amount), 0), 0);
 
         return {
           membershipId: m.id,
@@ -335,6 +338,7 @@ export class ReportsService {
           ordersCompleted: doneOrders.length,
           slaOnTimePct: computeSlaRate(onTimeDone, doneOrders.length),
           revenueContributed: revenue,
+          lineRevenue,
           appraisalsCompleted: appraisalsDone,
         };
       })

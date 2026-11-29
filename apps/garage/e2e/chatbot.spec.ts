@@ -1,13 +1,34 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { PHONES, randomPhone, randomPlate } from './helpers';
+
+const api = process.env.API_URL ?? 'http://localhost:4000';
+
+/** Tự chuẩn bị tin dầu 5W-30 của PLG đang bán trên sàn (không phụ thuộc test khác đã tạo tin hay chưa) */
+async function ensureOilOffer(request: APIRequestContext) {
+  const tok = (await (await request.post(`${api}/api/auth/login`, { data: { phone: PHONES.owner, password: 'Cardiy2026' } })).json()).accessToken as string;
+  const headers = { Authorization: `Bearer ${tok}` };
+  const shop = await (await request.get(`${api}/api/shop`, { headers })).json();
+  if (!shop.saved) {
+    const openingHours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '07:00', close: '18:00', closed: false }));
+    await request.put(`${api}/api/shop`, { headers, data: { name: 'Garage PLG', phone: '0900000001', address: 'Đồng Xoài, Bình Phước', province: 'Bình Phước', lat: 11.53, lng: 106.88, openingHours } });
+  }
+  const oils = (await (await request.get(`${api}/api/catalog/items?kind=PRODUCT&q=5W-30`, { headers })).json()) as { id: string }[];
+  expect(oils.length).toBeGreaterThan(0);
+  const offer = await request.post(`${api}/api/shop/offers`, { headers, data: { kind: 'PRODUCT', catalogItemId: oils[0]!.id, price: 950_000, manualStock: 20 } });
+  expect(offer.status()).toBe(201);
+  const submit = await request.post(`${api}/api/shop/offers/${(await offer.json()).id}/submit`, { headers });
+  expect(submit.status()).toBe(200);
+}
 
 const tag = `CBUI${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
 test('Web sàn công khai (A1 · /cho/tro-ly-ai): hỏi bảo dưỡng 40.000 km & giá dầu nhớt có che PII -> AI đề xuất khung giờ -> khách bấm Xác nhận mới tạo yêu cầu YC…', async ({
   page,
+  request,
   isMobile,
 }) => {
   test.skip(isMobile, 'luồng Web sàn kiểm tra trên máy tính; luồng App chủ xe kiểm tra trên điện thoại ở test dưới');
+  await ensureOilOffer(request);
 
   await page.goto('/cho');
   await page.getByTestId('market-chatbot-link').click();
@@ -48,7 +69,6 @@ test('App chủ xe trên điện thoại (A2 · /app/tro-ly-ai): tư vấn mốc
 }) => {
   test.skip(!isMobile, 'chỉ chạy trên cấu hình điện thoại PWA cho chủ xe');
 
-  const api = process.env.API_URL ?? 'http://localhost:4000';
   const salesTok = (await (await request.post(`${api}/api/auth/login`, { data: { phone: PHONES.sales, password: 'Cardiy2026' } })).json())
     .accessToken as string;
   const h = { Authorization: `Bearer ${salesTok}` };

@@ -27,6 +27,9 @@ const item = z.object({
   vatRate: z.coerce.number().int().min(0).max(100).optional(),
   section: text(60),
   productId: z.string().uuid().optional().nullable(),
+  // KTV làm hạng mục này (nhân viên garage); tên KTV giữ lại từ dữ liệu cũ khi chưa có tài khoản
+  technicianId: z.string().uuid().optional().nullable(),
+  technicianName: text(80),
 });
 const items = z.array(item).max(200, 'Tối đa 200 hạng mục');
 

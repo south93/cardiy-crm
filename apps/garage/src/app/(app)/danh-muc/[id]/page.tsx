@@ -10,7 +10,7 @@ import { ProductForm, productPayload, type ProductFormValue } from '@/components
 import { RequirePermission } from '@/components/require-permission';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { fmtMoney } from '@/lib/crm';
+import { fmtDate, fmtMoney } from '@/lib/crm';
 import { fmtMfg, fmtQty, MOVE_KINDS, type Category } from '@/lib/inventory';
 import { fmtDateTime, moneyInput, type ItemKind } from '@/lib/orders';
 
@@ -33,6 +33,8 @@ interface Product {
   mfgYear: number | null;
   note: string | null;
   active: boolean;
+  trackLots: boolean;
+  lots: { id: string; branchId: string; lotNo: string | null; qtyIn: number; qtyLeft: number; unitCost: number | null; receivedAt: string; source: string }[];
   stock: { branch: { id: string; code: string; name: string }; quantity: number }[];
   movements: { id: string; kind: string; branchId: string; quantity: number; balance: number; unitCost: number | null; document: { id: string; code: string } | null; order: { id: string; code: string } | null; note: string | null; at: string }[];
 }
@@ -71,6 +73,7 @@ function ProductDetail() {
     mfgYear: p.mfgYear ? String(p.mfgYear) : '',
     note: p.note ?? '',
     active: p.active,
+    trackLots: p.trackLots,
   };
 
   return (
@@ -87,6 +90,7 @@ function ProductDetail() {
             </h2>
             <Badge tone={p.kind === 'DICH_VU' ? 'lav' : 'sky'}>{p.kind === 'DICH_VU' ? 'Dịch vụ' : 'Hàng hoá'}</Badge>
             {!p.active && <Badge tone="slate">Ngừng bán</Badge>}
+            {p.trackLots && <Badge tone="peach">Quản lý theo lô</Badge>}
           </div>
           <div className="mt-1 text-sm text-slate-500">
             <span className="font-mono">{p.code}</span>
@@ -153,6 +157,31 @@ function ProductDetail() {
               ))}
             </ul>
             {p.minStock !== null && <p className="mt-2 text-xs text-slate-500">Tồn tối thiểu: {fmtQty(p.minStock)}</p>}
+            {p.trackLots && (
+              <div className="mt-4" data-testid="lot-list">
+                <div className="mb-2 text-sm font-medium text-slate-700">Lô còn hàng (xuất trước → sau)</div>
+                {p.lots.length ? (
+                  <ul className="space-y-1.5 text-sm">
+                    {p.lots.map((l) => (
+                      <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2">
+                        <div className="min-w-0">
+                          <div className="font-medium">{l.lotNo || 'Không số lô'}</div>
+                          <div className="text-xs text-slate-500">
+                            {branchName(l.branchId)} · {fmtDate(l.receivedAt)}
+                            {l.unitCost !== null && ` · ${fmtMoney(l.unitCost)}`}
+                          </div>
+                        </div>
+                        <span className="font-semibold tabular-nums">
+                          {fmtQty(l.qtyLeft)}/{fmtQty(l.qtyIn)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-slate-500">Chưa có lô nào còn hàng.</p>
+                )}
+              </div>
+            )}
           </Card>
           <Card className="p-4 lg:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
