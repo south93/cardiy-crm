@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { loginUI, PHONES, randomPhone, randomPlate } from './helpers';
 
-const tag = `TXUI${Date.now().toString(36).toUpperCase()}`;
+const tag = `TXUI${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
 function localDateTime(daysFromNow: number, hour = 9) {
   const d = new Date(Date.now() + daysFromNow * 86_400_000);

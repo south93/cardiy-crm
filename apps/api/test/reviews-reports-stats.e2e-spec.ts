@@ -3,7 +3,7 @@ import request from 'supertest';
 import { RedisService } from '../src/redis/redis.service';
 import { bearer, createApp, login, PHONES, randomPhone } from './helpers';
 
-const tag = Date.now().toString(36).toUpperCase();
+const tag = (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase();
 const hours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '00:00', close: '23:59', closed: false }));
 const tomorrow = () => {
   const d = new Date(Date.now() + 86_400_000 + 7 * 3_600_000);

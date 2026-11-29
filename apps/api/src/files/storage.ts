@@ -7,8 +7,12 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 /** Nơi lưu file thật. Đổi giữa thư mục cục bộ và S3/MinIO bằng biến FILE_STORAGE, không phải sửa code. */
 export interface StorageDriver {
   put(key: string, body: Buffer, mime: string): Promise<void>;
-  /** Link tải có hạn dùng, dùng thẳng trong thẻ <img>. */
-  signedUrl(key: string, fileId: string, ttlSeconds: number): Promise<string>;
+  /**
+   * Link tải có hạn dùng, dùng thẳng trong thẻ <img>.
+   * `public`: ảnh vốn hiển thị công khai (gian hàng, tin đăng, bài cộng đồng…) được phép dùng link CDN vĩnh viễn.
+   * Mặc định là riêng tư: luôn ký link có hạn, kể cả khi đã cấu hình CDN (giấy tờ cá nhân, ảnh đơn hàng…).
+   */
+  signedUrl(key: string, fileId: string, ttlSeconds: number, opts?: { public?: boolean }): Promise<string>;
 }
 
 export class LocalStorage implements StorageDriver {
@@ -87,10 +91,7 @@ export class S3Storage implements StorageDriver {
       // Bắt buộc với AWS SDK v3 >= 3.729 khi kết nối Cloudflare R2 / S3-compatible để tránh lỗi chữ ký CRC32
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
-      credentials:
-        opts.accessKeyId && opts.secretAccessKey
-          ? { accessKeyId: opts.accessKeyId, secretAccessKey: opts.secretAccessKey }
-          : undefined,
+      credentials: opts.accessKeyId && opts.secretAccessKey ? { accessKeyId: opts.accessKeyId, secretAccessKey: opts.secretAccessKey } : undefined,
     });
   }
 
@@ -106,8 +107,9 @@ export class S3Storage implements StorageDriver {
     );
   }
 
-  async signedUrl(key: string, _fileId: string, ttlSeconds: number): Promise<string> {
-    if (this.publicUrl) return `${this.publicUrl}/${key}`;
+  async signedUrl(key: string, _fileId: string, ttlSeconds: number, opts?: { public?: boolean }): Promise<string> {
+    // Chỉ ảnh công khai mới dùng link CDN vĩnh viễn; file riêng tư (CCCD, GPLX, giấy tờ…) luôn ký link có hạn
+    if (this.publicUrl && opts?.public) return `${this.publicUrl}/${key}`;
     return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
       expiresIn: ttlSeconds,
     });

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { loginUI, PHONES } from './helpers';
 
-const tag = `CDUI${Date.now().toString(36).toUpperCase()}`;
+const tag = `CDUI${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

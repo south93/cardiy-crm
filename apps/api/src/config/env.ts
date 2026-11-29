@@ -56,6 +56,10 @@ export const envSchema = z
     AI_API_URL: z.string().default('https://api.openai.com/v1/chat/completions'),
     AI_API_KEY: optStr,
     AI_MODEL: z.string().default('gpt-4o-mini'),
+    /** Độ dài tối đa mỗi câu trả lời của AI (token) */
+    AI_MAX_TOKENS: z.coerce.number().int().min(50).max(4000).default(600),
+    /** Trần tổng số lần gọi AI bên ngoài mỗi ngày (chatbot + trợ lý); vượt trần tự dùng bộ suy luận nội bộ */
+    AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(2000),
   })
   .superRefine((env, ctx) => {
     if (env.FILE_STORAGE === 's3') {

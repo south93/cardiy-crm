@@ -4,7 +4,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { bearer, createApp, login, PHONES } from './helpers';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
-const tag = Date.now().toString(36).toUpperCase();
+const tag = (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase();
 const hours = [1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '07:30', close: '17:30', closed: false })).concat([{ day: 0, open: '', close: '', closed: true }]);
 
 describe('Vòng 3.2: danh mục chuẩn, gian hàng, tin đăng, kiểm duyệt', () => {

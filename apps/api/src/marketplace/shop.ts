@@ -82,7 +82,8 @@ export class ShopService {
     private readonly catalog: CatalogService,
   ) {}
 
-  private url = (id: string | null | undefined) => (id ? this.files.signedUrl(id).catch(() => null) : Promise.resolve(null));
+  /** Ảnh hiển thị công khai trên sàn: được dùng link CDN */
+  private url = (id: string | null | undefined) => (id ? this.files.signedUrl(id, { public: true }).catch(() => null) : Promise.resolve(null));
 
   // ---------------- Hồ sơ gian hàng (A7.10 / A3.50) ----------------
 

@@ -13,7 +13,7 @@ describe('Vòng 3.1: đăng ký đối tác, duyệt, phí gói', () => {
   let sa: string; // Super Admin ở không gian Sàn
   let garage: string; // Chủ garage PLG (không phải sàn)
   let planId: string;
-  const planCode = `T${Date.now().toString(36).toUpperCase()}`.slice(0, 12);
+  const planCode = `T${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`.slice(0, 12);
   const phone = randomPhone();
   const taxCode = randomTax();
   let code: string;

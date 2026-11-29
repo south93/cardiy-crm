@@ -92,3 +92,18 @@ export function dueBefore(expiry: Date, days: number, today: Date) {
   const d = addDays(expiry, -days);
   return d < today ? today : d;
 }
+
+/** Gửi lại tin nhắc tự động bị lỗi tối đa 3 lần, mỗi lần cách nhau ít nhất 4 giờ */
+export const REMINDER_MAX_ATTEMPTS = 3;
+export const REMINDER_RETRY_HOURS = 4;
+
+/**
+ * Quyết định gửi nhắc qua một kênh cho một mốc đến hạn, dựa trên lần gửi trước (nếu có):
+ * DONE = đã gửi xong, không gửi lại; WAIT = lỗi lần trước, chưa tới lúc thử lại hoặc đã hết lượt thử; SEND = gửi.
+ */
+export function reminderDecision(prev: { status: string; attempts: number; lastAttemptAt: Date } | undefined, now = new Date()): 'SEND' | 'DONE' | 'WAIT' {
+  if (!prev) return 'SEND';
+  if (prev.status === 'SENT' || prev.status === 'SIMULATED') return 'DONE';
+  if (prev.attempts >= REMINDER_MAX_ATTEMPTS) return 'WAIT';
+  return now.getTime() - prev.lastAttemptAt.getTime() >= REMINDER_RETRY_HOURS * 3_600_000 ? 'SEND' : 'WAIT';
+}

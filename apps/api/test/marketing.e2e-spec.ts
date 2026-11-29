@@ -16,7 +16,7 @@ describe('Vòng 5.1: Marketing, Phân khúc, Chiến dịch, Điểm thưởng &
   let partner: string;
   let cn1Id: string;
 
-  const tag = `MK${Date.now().toString(36).toUpperCase()}`;
+  const tag = `MK${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
   async function createLinkedCustomer(name: string, orderTotalVnd: number) {
     const cust = await request(http)

@@ -9,7 +9,7 @@ describe('Vòng 5.3: Chatbot AI đặt lịch & Tư vấn chủ xe trên Sàn v�
   let sales: string;
   let cn1Id: string;
 
-  const tag = `CB${Date.now().toString(36).toUpperCase()}`;
+  const tag = `CB${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
   async function createActivatedOwner(name: string, address: string, make: string, model: string, odometerKm: number) {
     const cust = await request(http)
@@ -47,6 +47,18 @@ describe('Vòng 5.3: Chatbot AI đặt lịch & Tư vấn chủ xe trên Sàn v�
 
     const branches = (await request(http).get('/api/branches').set(bearer(plgOwner))).body as { id: string; code: string }[];
     cn1Id = branches.find((b) => b.code === 'CN1')!.id;
+
+    // Tự chuẩn bị tin đăng dầu 5W-30 của PLG trên sàn để chatbot có giá tham khảo
+    // (không phụ thuộc test khác đã tạo tin trước hay chưa)
+    const shop = await request(http).get('/api/shop').set(bearer(plgOwner)).expect(200);
+    if (!shop.body.saved) {
+      const hours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '07:00', close: '18:00', closed: false }));
+      await request(http).put('/api/shop').set(bearer(plgOwner)).send({ name: 'Garage PLG', phone: '0900000001', address: 'Đồng Xoài, Bình Phước', province: 'Bình Phước', lat: 11.53, lng: 106.88, openingHours: hours }).expect(200);
+    }
+    const oils = (await request(http).get('/api/catalog/items?kind=PRODUCT&q=5W-30').set(bearer(plgOwner)).expect(200)).body as { id: string }[];
+    expect(oils.length).toBeGreaterThan(0);
+    const offer = await request(http).post('/api/shop/offers').set(bearer(plgOwner)).send({ kind: 'PRODUCT', catalogItemId: oils[0]!.id, price: 950_000, manualStock: 20 }).expect(201);
+    await request(http).post(`/api/shop/offers/${offer.body.id}/submit`).set(bearer(plgOwner)).expect(200);
   });
 
   afterAll(async () => {

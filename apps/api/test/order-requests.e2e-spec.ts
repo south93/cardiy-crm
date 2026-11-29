@@ -4,7 +4,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { RedisService } from '../src/redis/redis.service';
 import { bearer, createApp, login, PHONES, randomPhone } from './helpers';
 
-const tag = Date.now().toString(36).toUpperCase();
+const tag = (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase();
 const hours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '00:00', close: '23:59', closed: false }));
 /** Giờ hẹn hợp lệ: ngày mai, 10:00 giờ VN */
 const tomorrow = () => {

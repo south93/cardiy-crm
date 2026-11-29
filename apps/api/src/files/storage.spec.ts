@@ -9,13 +9,9 @@ const BASE_ENV = {
 
 describe('Cloudflare R2 / S3 storage & nhận diện ảnh WebP', () => {
   it('chuẩn hoá Cloudflare R2 endpoint kể cả khi dư dấu / hoặc dính tên bucket ở cuối', () => {
-    expect(
-      normalizeS3Endpoint('https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/', 'cardiy'),
-    ).toBe('https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com');
+    expect(normalizeS3Endpoint('https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/', 'cardiy')).toBe('https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com');
 
-    expect(
-      normalizeS3Endpoint('https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/cardiy/', 'cardiy'),
-    ).toBe('https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com');
+    expect(normalizeS3Endpoint('https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/cardiy/', 'cardiy')).toBe('https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com');
   });
 
   it('validateEnv: cho phép S3_* rỗng khi FILE_STORAGE=local, bắt buộc đủ khoá khi FILE_STORAGE=s3', () => {
@@ -52,7 +48,7 @@ describe('Cloudflare R2 / S3 storage & nhận diện ảnh WebP', () => {
     expect(r2Env.S3_REGION).toBe('auto');
   });
 
-  it('S3Storage tạo link Presigned URL mặc định hoặc link CDN khi có S3_PUBLIC_URL, và nhận diện đúng chữ ký RIFF..WEBP', async () => {
+  it('S3Storage: link CDN chỉ cho ảnh công khai, file riêng tư luôn ký có hạn; và nhận diện đúng chữ ký RIFF..WEBP', async () => {
     // 12 byte đầu chuẩn RIFF....WEBP
     const fakeWebp = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x20, 0, 0, 0]), Buffer.from('WEBP'), Buffer.alloc(16)]);
     expect(sniffMime(fakeWebp)).toBe('image/webp');
@@ -76,8 +72,12 @@ describe('Cloudflare R2 / S3 storage & nhận diện ảnh WebP', () => {
       forcePathStyle: true,
       publicUrl: 'https://img.cardiy.vn/',
     });
-    expect(await cdnR2.signedUrl('tenant-1/2026/11/anh.webp', 'f1', 3600)).toBe(
-      'https://img.cardiy.vn/tenant-1/2026/11/anh.webp',
-    );
+    // Ảnh công khai (gian hàng, tin đăng…) mới dùng link CDN vĩnh viễn
+    expect(await cdnR2.signedUrl('tenant-1/2026/11/anh.webp', 'f1', 3600, { public: true })).toBe('https://img.cardiy.vn/tenant-1/2026/11/anh.webp');
+    // Mặc định riêng tư (CCCD, GPLX, giấy tờ…): vẫn ký link có hạn dù đã cấu hình CDN
+    const privateLink = await cdnR2.signedUrl('tenant-1/2026/11/cccd.webp', 'f2', 3600);
+    expect(privateLink).not.toContain('img.cardiy.vn');
+    expect(privateLink).toContain('X-Amz-Signature=');
+    expect(privateLink).toContain('X-Amz-Expires=3600');
   });
 });

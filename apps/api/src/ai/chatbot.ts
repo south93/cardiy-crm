@@ -32,6 +32,7 @@ import { OwnerGuard, type OwnerRequest } from '../owner/owner-auth';
 import { OwnerBookingService } from '../owner/owner-booking';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
+import { reserveLlmCall } from './llm-budget';
 import { redactPiiForAi, scoreKnowledgeDocs } from './ai-rules';
 import {
   buildMaintenanceChecklistByKm,
@@ -146,6 +147,10 @@ export class ChatbotService {
     const key = this.config.get('AI_API_KEY');
     const model = this.config.get('AI_MODEL') ?? 'gpt-4o-mini';
     if (!url || !key) return null;
+    if (!(await reserveLlmCall(this.redis, this.config.get('AI_DAILY_LIMIT')))) {
+      this.log.warn('Đã hết lượt gọi AI trong ngày (AI_DAILY_LIMIT), chatbot dùng bộ suy luận nội bộ');
+      return null;
+    }
 
     try {
       const resp = await fetch(url, {
@@ -154,6 +159,7 @@ export class ChatbotService {
         body: JSON.stringify({
           model,
           temperature: 0.2,
+          max_tokens: this.config.get('AI_MAX_TOKENS'),
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: sanitizedPayload },

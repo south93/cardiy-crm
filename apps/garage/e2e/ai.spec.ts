@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { loginUI, PHONES, randomPhone, randomPlate } from './helpers';
 
-const tag = `AIUI${Date.now().toString(36).toUpperCase()}`;
+const tag = `AIUI${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
 test('tóm tắt lịch sử xe có che PII (/xe/[id] · A3.32) -> AI gợi ý báo giá & người duyệt mới ghi vào đơn (/don-hang/[id] · A3.12) -> thêm quy trình & hỏi đáp kho tri thức (/tro-ly-ai · A3.63)', async ({
   page,

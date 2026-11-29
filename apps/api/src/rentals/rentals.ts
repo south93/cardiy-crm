@@ -200,7 +200,10 @@ export class RentalsService {
     private readonly redis: RedisService,
   ) {}
 
+  /** Link riêng tư, có hạn 1 giờ (giấy tờ, ảnh bàn giao…) */
   private url = (id: string | null | undefined) => (id ? this.files.signedUrl(id).catch(() => null) : Promise.resolve(null));
+  /** Ảnh hiển thị công khai trên sàn: được dùng link CDN */
+  private publicUrl = (id: string | null | undefined) => (id ? this.files.signedUrl(id, { public: true }).catch(() => null) : Promise.resolve(null));
 
   private async vehicleView(
     v: Prisma.RentalVehicleGetPayload<object>,
@@ -233,7 +236,7 @@ export class RentalsService {
       reviewNote: v.reviewNote,
       submittedAt: v.submittedAt,
       updatedAt: v.updatedAt,
-      images: await Promise.all(v.imageFileIds.map(async (id) => ({ id, url: await this.url(id) }))),
+      images: await Promise.all(v.imageFileIds.map(async (id) => ({ id, url: await this.publicUrl(id) }))),
       branch: branch ?? null,
       shop: shop ?? null,
     };

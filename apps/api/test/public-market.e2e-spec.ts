@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { bearer, createApp, login, PHONES } from './helpers';
 
-const tag = Date.now().toString(36).toUpperCase();
+const tag = (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase();
 const hours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, open: '00:00', close: '23:59', closed: false }));
 
 describe('Vòng 3.3: web sàn công khai', () => {

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PHONES, randomPhone, randomPlate } from './helpers';
 
-const tag = `CBUI${Date.now().toString(36).toUpperCase()}`;
+const tag = `CBUI${(Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).toUpperCase()}`;
 
 test('Web sàn công khai (A1 · /cho/tro-ly-ai): hỏi bảo dưỡng 40.000 km & giá dầu nhớt có che PII -> AI đề xuất khung giờ -> khách bấm Xác nhận mới tạo yêu cầu YC…', async ({
   page,
