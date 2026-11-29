@@ -42,7 +42,8 @@ services:
       REDIS_URL: redis://redis:6379
       API_PORT: 4000
       PUBLIC_API_URL: https://${DOMAIN:?Thiếu DOMAIN trong deploy/.env}
-      CORS_ORIGINS: https://${DOMAIN}
+      # Tên miền chính đứng đầu: link mời khách dùng app (QR) lấy theo tên miền này
+      CORS_ORIGINS: https://${DOMAIN}${CRM_DOMAIN:+,https://${CRM_DOMAIN}}
       JWT_SECRET: ${JWT_SECRET:?Thiếu JWT_SECRET trong deploy/.env}
       AUTH_ENFORCE_2FA: ${AUTH_ENFORCE_2FA:-true}
       ZALO_APP_ID: ${ZALO_APP_ID:-}
@@ -79,12 +80,19 @@ services:
       context: ..
       dockerfile: apps/garage/Dockerfile
       args:
-        # Web và API chung một tên miền (Caddy chia theo đường dẫn /api)
-        NEXT_PUBLIC_API_URL: https://${DOMAIN}
+        # Trình duyệt gọi API cùng tên miền đang mở (/api, Caddy chuyển về API): crm.<tên miền> và tên miền chính
+        # mỗi bên giữ phiên đăng nhập riêng, không cần CORS
+        NEXT_PUBLIC_API_URL: ""
+        NEXT_PUBLIC_SITE_URL: https://${DOMAIN}
+        MARKET_HOST: ${DOMAIN}
+        CRM_HOST: ${CRM_DOMAIN:-}
     restart: unless-stopped
     environment:
       # Web sàn (/cho) dựng trang phía máy chủ: gọi API qua mạng nội bộ docker
       API_INTERNAL_URL: http://api:4000
+      # Chia tên miền: tên miền chính = sàn cho khách, CRM_DOMAIN = CRM (để trống: chung một tên miền)
+      MARKET_HOST: ${DOMAIN}
+      CRM_HOST: ${CRM_DOMAIN:-}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

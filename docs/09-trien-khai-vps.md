@@ -1,6 +1,6 @@
 # 09 · Triển khai lên VPS (Docker Compose + Caddy)
 
-Mô hình: **một tên miền**. Caddy trên VPS tự cấp HTTPS và chia đường dẫn: `/api/*` vào API (cổng 4000), còn lại vào web (cổng 3000). PostgreSQL, Redis chạy trong Docker, **không mở ra Internet**.
+Mô hình: **một tên miền**, hoặc tách **tên miền chính** (sàn cho khách) + **crm.\<tên miền\>** (quản trị) — xem mục "Tên miền riêng: sàn + crm" cuối trang. Caddy trên VPS tự cấp HTTPS và chia đường dẫn: `/api/*` vào API (cổng 4000), còn lại vào web (cổng 3000). PostgreSQL, Redis chạy trong Docker, **không mở ra Internet**.
 
 ```
 Internet ──HTTPS──▶ Caddy (VPS) ──┬── /api/* ──▶ 127.0.0.1:4000  API (Docker)
@@ -179,4 +179,38 @@ Nhập gì / không nhập gì:
 - Đơn cũ **không** trừ kho, không tích điểm, không tạo nhắc bảo dưỡng.
 
 Nếu lỗi giữa chừng (VD máy chủ khởi động lại): mở lại trang, bấm **Nhập tiếp các bước còn lại**. Mỗi bước ghi trọn hoặc không ghi gì; nhập lại cùng file không tạo trùng. Khi đọc file, API dùng thêm khoảng 1 GB RAM trong 1–2 phút: VPS nên có từ 2 GB RAM trở lên.
+
+## Tên miền riêng: sàn + crm (VD philonggroup.com)
+
+| Địa chỉ | Dành cho |
+|---|---|
+| `https://philonggroup.com` | Trang chủ = **web sàn** (tìm garage, sản phẩm, dịch vụ, đặt lịch, xe cũ, thuê xe, cứu hộ, cộng đồng). Các trang sàn giữ đường dẫn `/cho/...` |
+| `https://philonggroup.com/app` | **App chủ xe**: `/app/dang-nhap`, `/app/dat-lich`, link mời / QR kích hoạt |
+| `https://philonggroup.com/dang-ky-doi-tac` | Garage đối tác đăng ký lên sàn |
+| `https://crm.philonggroup.com` | **CRM** garage, **cổng đối tác**, **quản trị sàn**: đăng nhập tại `crm.philonggroup.com/dang-nhap` |
+| `https://www.philonggroup.com` | Tự chuyển về `philonggroup.com` |
+
+Mở nhầm chỗ cũng không sao: `philonggroup.com/dang-nhap` tự chuyển sang `crm.philonggroup.com/dang-nhap`; `crm.philonggroup.com/cho/...` hay `/app/...` tự chuyển về tên miền chính. Hai tên miền giữ phiên đăng nhập riêng (đăng nhập CRM không lẫn với tài khoản chủ xe).
+
+Các bước (làm một lần):
+
+1. **DNS** (nơi mua tên miền): 3 bản ghi **A** trỏ về IP VPS: `@` (philonggroup.com), `www`, `crm`. Nếu dùng Cloudflare: để **DNS only** (mây xám) để Caddy tự xin chứng chỉ HTTPS. Kiểm tra: `dig +short crm.philonggroup.com` ra đúng IP VPS.
+2. **deploy/.env**:
+   ```bash
+   cd /opt/cardiy && sed -i 's|^DOMAIN=.*|DOMAIN=philonggroup.com|' deploy/.env && (grep -q '^CRM_DOMAIN=' deploy/.env && sed -i 's|^CRM_DOMAIN=.*|CRM_DOMAIN=crm.philonggroup.com|' deploy/.env || echo 'CRM_DOMAIN=crm.philonggroup.com' >> deploy/.env) && grep DOMAIN deploy/.env
+   ```
+3. **Caddy** (file mẫu đã ghi sẵn philonggroup.com):
+   ```bash
+   sudo cp /opt/cardiy/deploy/Caddyfile /etc/caddy/Caddyfile && sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+   ```
+4. **Build lại** (bắt buộc: tên miền được gắn vào web lúc build): `bash deploy/update.sh`
+5. Kiểm tra: mở `https://philonggroup.com` (thấy trang sàn), `https://crm.philonggroup.com` (thấy đăng nhập CRM), `https://philonggroup.com/app/dang-nhap`.
+
+Sau khi đổi:
+
+- Mọi người **đăng nhập lại** (phiên cũ gắn với tên miền cũ). Nhân viên lưu dấu trang `https://crm.philonggroup.com`.
+- Link ảnh, link mời khách dùng app (QR) tự dùng tên miền mới. Link / QR mời đã gửi trước đó theo tên miền cũ không còn dùng được: tạo link mời mới.
+- Đã cài app chủ xe / CRM lên màn hình điện thoại (PWA) theo tên miền cũ: xoá và cài lại theo tên miền mới.
+- Zalo OA / ZNS: nếu mẫu tin có link, cập nhật tên miền mới trong trang quản lý Zalo; thêm tên miền mới vào danh sách tên miền được phép của ứng dụng Zalo nếu có dùng.
+- Tên miền cũ (nếu muốn giữ để chuyển hướng): thêm vào Caddyfile khối `tenmiencu.vn { redir https://philonggroup.com{uri} permanent }`.
 

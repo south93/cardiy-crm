@@ -6,6 +6,13 @@ WORKDIR /repo
 FROM base AS build
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_SITE_URL=
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+# Chia tên miền (middleware): tên miền chính = sàn, CRM_HOST = CRM; để trống = chung một tên miền
+ARG MARKET_HOST=
+ENV MARKET_HOST=$MARKET_HOST
+ARG CRM_HOST=
+ENV CRM_HOST=$CRM_HOST
 COPY . .
 RUN pnpm install --frozen-lockfile --filter @cardiy/garage...
 RUN pnpm --filter "@cardiy/garage..." build
