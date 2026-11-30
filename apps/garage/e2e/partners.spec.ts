@@ -34,7 +34,7 @@ test.describe('Vòng 3.1: đăng ký đối tác', () => {
     await page.getByTestId('application-row').filter({ hasText: code }).click();
     await expect(page.getByTestId('review-documents')).toContainText('gpkd.png');
     await page.getByTestId('approve').click();
-    await page.getByTestId('approve-plan').selectOption({ index: 1 });
+    await page.getByTestId('approve-plan').selectOption({ label: 'Cơ bản · 300.000 đ / tháng' });
     await page.getByTestId('confirm-action').click();
     const temp = (await page.getByTestId('temp-password').textContent())!.trim();
     expect(temp).toHaveLength(10);

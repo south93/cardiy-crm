@@ -37,7 +37,7 @@ import { FilesService } from '../files/files.service';
 import { generateTempPassword } from '../org/staff.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import { canMove, canMovePartner, nextPeriod, overdueDays, vnDate } from './partner-rules';
+import { canMove, canMovePartner, freeInvoiceData, nextPeriod, overdueDays, vnDate } from './partner-rules';
 
 type Tx = Prisma.TransactionClient;
 const n = (b: bigint | number) => Number(b);
@@ -366,8 +366,12 @@ export class PartnerApplicationsService {
           periodTo: period.periodTo,
           amount: BigInt(period.amount),
           dueDate: period.dueDate,
+          ...freeInvoiceData(period.amount),
         },
       });
+      // Gói miễn phí: không có phí kỳ đầu phải thu → đối tác hoạt động ngay
+      const free = period.amount === 0;
+      if (free) await tx.tenant.update({ where: { id: tenant.id }, data: { status: 'HOAT_DONG' } });
       await tx.partnerApplication.update({
         where: { id },
         data: { status: 'DA_DUYET', planId: plan.id, tenantId: tenant.id, reviewNote: dto.note?.trim() || null, reviewedBy: a.userId, reviewedAt: new Date() },
@@ -379,12 +383,12 @@ export class PartnerApplicationsService {
           action: 'partner_application.approved',
           entity: 'partner_application',
           entityId: id,
-          after: { tenantId: tenant.id, plan: plan.code, invoice: inv.code, amount: period.amount, existingAccount: !!existing },
+          after: { tenantId: tenant.id, plan: plan.code, invoice: inv.code, amount: period.amount, free, existingAccount: !!existing },
           ip,
         },
         tx,
       );
-      return { tenantId: tenant.id, phone: app.phone, tempPassword, existingAccount: !!existing, invoice: { code: inv.code, amount: period.amount, dueDate: period.dueDate } };
+      return { tenantId: tenant.id, phone: app.phone, tempPassword, existingAccount: !!existing, invoice: { code: inv.code, amount: period.amount, dueDate: period.dueDate }, activated: free };
     });
     return r;
   }

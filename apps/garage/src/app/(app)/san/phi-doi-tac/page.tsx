@@ -8,7 +8,7 @@ import { RequirePermission } from '@/components/require-permission';
 import { api, ApiError } from '@/lib/api';
 import { fmtMoney } from '@/lib/crm';
 import { moneyInput, parseMoney } from '@/lib/orders';
-import { dmy, INVOICE_STATUS, PARTNER_STATUS, planPrice, type Invoice } from '@/lib/partners';
+import { dmy, INVOICE_STATUS, PAID_METHOD, PARTNER_STATUS, planPrice, type Invoice } from '@/lib/partners';
 
 interface Plan {
   id: string;
@@ -111,7 +111,7 @@ function Invoices() {
             { header: 'Số tiền', value: (i) => i.amount },
             { header: 'Hạn thanh toán', value: (i) => dmy(i.dueDate) },
             { header: 'Trạng thái', value: (i) => (i.overdueDays ? `Quá hạn ${i.overdueDays} ngày` : INVOICE_STATUS[i.status]!.label) },
-            { header: 'Hình thức thu', value: (i) => (i.status === 'DA_THANH_TOAN' ? (i.paidMethod === 'TM' ? 'Tiền mặt' : 'Chuyển khoản') : '') },
+            { header: 'Hình thức thu', value: (i) => (i.status === 'DA_THANH_TOAN' ? PAID_METHOD[i.paidMethod ?? ''] ?? 'Chuyển khoản' : '') },
           ]}
         />
         <Button variant="outline" onClick={() => void issue()} data-testid="issue-due">
@@ -154,7 +154,7 @@ function Invoices() {
                   <td className="px-3 py-3 text-right font-semibold tabular-nums">{fmtMoney(i.amount)}</td>
                   <td className="px-3 py-3">
                     <Badge tone={i.overdueDays ? 'rose' : INVOICE_STATUS[i.status]!.tone}>{i.overdueDays ? `Quá hạn ${i.overdueDays} ngày` : INVOICE_STATUS[i.status]!.label}</Badge>
-                    <div className="mt-0.5 text-xs text-slate-500">{i.status === 'DA_THANH_TOAN' ? `Thu ${i.paidMethod === 'TM' ? 'tiền mặt' : 'chuyển khoản'}` : `Hạn ${dmy(i.dueDate)}`}</div>
+                    <div className="mt-0.5 text-xs text-slate-500">{i.status === 'DA_THANH_TOAN' ? i.paidMethod === 'MIEN_PHI' ? 'Miễn phí' : `Thu ${i.paidMethod === 'TM' ? 'tiền mặt' : 'chuyển khoản'}` : `Hạn ${dmy(i.dueDate)}`}</div>
                   </td>
                   <td className="px-3 py-3 text-right">
                     {i.status === 'DA_PHAT_HANH' && (

@@ -99,6 +99,7 @@ async function main() {
 
   // Gói đối tác mẫu (giá sửa được ở Sàn → Gói đối tác)
   const plans = [
+    { code: 'MIEN_PHI', name: 'Miễn phí', monthlyFee: 0n, billingMonths: 1, sortOrder: 0, features: ['Gian hàng trên sàn', 'Nhận yêu cầu đặt lịch', 'Không thu phí hằng tháng'] },
     { code: 'CO_BAN', name: 'Cơ bản', monthlyFee: 300_000n, billingMonths: 1, sortOrder: 1, features: ['Gian hàng trên sàn', 'Nhận yêu cầu đặt lịch'] },
     { code: 'QUY', name: 'Gói quý', monthlyFee: 270_000n, billingMonths: 3, sortOrder: 2, features: ['Như gói Cơ bản', 'Tiết kiệm 10% khi trả theo quý'] },
   ];

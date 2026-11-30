@@ -51,3 +51,9 @@ const PARTNER_FLOW: Record<string, string[]> = {
   CHAM_DUT: [],
 };
 export const canMovePartner = (from: string, to: string) => PARTNER_FLOW[from]?.includes(to) ?? false;
+
+/** Kỳ phí 0đ (gói miễn phí): hoá đơn ghi nhận đã thanh toán ngay, không cần thu */
+export const FREE_METHOD = 'MIEN_PHI';
+export function freeInvoiceData(amount: number) {
+  return amount === 0 ? ({ status: 'DA_THANH_TOAN', paidAt: new Date(), paidMethod: FREE_METHOD } as const) : {};
+}
