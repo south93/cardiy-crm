@@ -14,6 +14,7 @@ import { useCurrentBranch } from '@/lib/branch';
 import { fmtMoney } from '@/lib/crm';
 import { fetchAllPages } from '@/lib/export';
 import { fmtDateTime, PAYMENT_STATE, STATUS, type OrderList, type OrderStatus } from '@/lib/orders';
+import { ALL_TIME, applyRange, DateRangeFilter, rangeSuffix, type DateRange } from '@/components/date-range-filter';
 
 const VIEWS = {
   open: { statuses: ['TIEP_NHAN', 'DANG_SUA', 'HOAN_THANH'] as OrderStatus[], empty: 'Không có đơn đang xử lý.' },
@@ -35,6 +36,7 @@ export function OrderListView({ view }: { view: 'open' | 'done' }) {
   }, [current, me]);
   const [status, setStatus] = useState<OrderStatus | ''>('');
   const [q, setQ] = useState('');
+  const [range, setRange] = useState<DateRange>(ALL_TIME);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<OrderList | null>(null);
 
@@ -44,15 +46,27 @@ export function OrderListView({ view }: { view: 'open' | 'done' }) {
       if (branch) p.set('branchId', branch);
       if (status) p.set('status', status);
       if (q.trim()) p.set('q', q.trim());
+      applyRange(p, range);
       return `/orders?${p}`;
     },
-    [view, branch, status, q],
+    [view, branch, status, q, range],
   );
 
   useEffect(() => {
     if (branch === null) return;
-    const t = setTimeout(() => api<OrderList>(buildQuery(page, 20)).then(setData), q ? 250 : 0);
-    return () => clearTimeout(t);
+    // Bỏ kết quả của lần lọc cũ về muộn (đổi bộ lọc nhanh không bị ghi đè bằng dữ liệu cũ)
+    let stale = false;
+    const t = setTimeout(
+      () =>
+        void api<OrderList>(buildQuery(page, 20)).then((d) => {
+          if (!stale) setData(d);
+        }),
+      q ? 250 : 0,
+    );
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
   }, [branch, buildQuery, page, q]);
 
   const all = VIEWS[view].statuses.reduce((s, st) => s + (data?.counts[st] ?? 0), 0);
@@ -84,13 +98,14 @@ export function OrderListView({ view }: { view: 'open' | 'done' }) {
             ))}
           </Select>
         )}
+        <DateRangeFilter value={range} onChange={(r) => (setRange(r), setPage(1))} testId="order-date-range" />
         <div className="relative w-full md:ml-2 md:w-72">
           <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
           <Input value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} placeholder="Biển số, SĐT, tên, mã đơn…" className="rounded-full bg-white/80 pl-10" aria-label="Tìm đơn" />
         </div>
         <div className="flex-1" />
         <ExportButton<OrderRow>
-          filename={view === 'done' ? 'don-hoan-thanh' : 'don-dang-xu-ly'}
+          filename={`${view === 'done' ? 'don-hoan-thanh' : 'don-dang-xu-ly'}${rangeSuffix(range)}`}
           sheetName={view === 'done' ? 'Đơn hoàn thành' : 'Đơn đang xử lý'}
           testId="export-orders"
           disabled={branch === null || !data || data.total === 0}
