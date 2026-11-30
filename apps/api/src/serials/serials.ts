@@ -29,6 +29,7 @@ import { CurrentAuth, RequirePermissions } from '../common/auth.decorators';
 import { clientIp, type RequestAuth } from '../common/request-auth';
 import { ZodPipe } from '../common/zod.pipe';
 import { PrismaService } from '../prisma/prisma.service';
+import { FleetBoardController, FleetBoardService } from './fleet-board';
 import {
   computeNextDue,
   DEFAULT_MAINTENANCE_RULES,
@@ -1161,8 +1162,8 @@ export class SerialsController {
 
 @Global()
 @Module({
-  controllers: [MaintenanceController, SerialsController],
-  providers: [MaintenanceService, SerialsService],
+  controllers: [MaintenanceController, SerialsController, FleetBoardController],
+  providers: [MaintenanceService, SerialsService, FleetBoardService],
   exports: [MaintenanceService, SerialsService],
 })
 export class SerialsModule {}

@@ -36,6 +36,8 @@ import {
   Receipt,
   type LucideIcon,
   ShieldCheck,
+  FileClock,
+  Gauge,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -81,7 +83,6 @@ export const NAV: NavGroup[] = [
     items: [
       { href: '/danh-muc', label: 'Danh mục sản phẩm', icon: Boxes, screen: 'A3.20', round: '1.4', tone: 'lav', permission: 'inventory.view', built: true },
       { href: '/ton-kho', label: 'Tồn kho chi nhánh', icon: Warehouse, screen: 'A3.21', round: '1.4', tone: 'sky', permission: 'inventory.view', built: true },
-      { href: '/seri-bao-hanh', label: 'Sê-ri & Bảo hành', icon: ShieldCheck, screen: 'A3.22', round: '5.4', tone: 'mint', permission: 'ro.view', built: true },
     ],
   },
   {
@@ -90,6 +91,16 @@ export const NAV: NavGroup[] = [
       { href: '/khach-hang', label: 'Khách hàng', icon: Users, screen: 'A3.30', round: '1.1', tone: 'mint', permission: 'customer.view', built: true },
       { href: '/xe', label: 'Xe', icon: Car, screen: 'A3.32', round: '1.1', tone: 'sky', permission: 'vehicle.view', built: true },
       { href: '/nha-cung-cap', label: 'Nhà cung cấp', icon: Truck, screen: 'A3.24', round: '1.4', tone: 'peach', permission: 'purchase.manage', built: true },
+    ],
+  },
+  {
+    // Tách riêng 3 mảng nhắc: hạn giấy tờ · bảo dưỡng theo km/thời gian · sê-ri bảo hành; Lịch gọi gom việc cần gọi
+    label: 'Chăm sóc xe',
+    items: [
+      { href: '/han-giay-to', label: 'Hồ sơ xe & Nhắc hạn', icon: FileClock, screen: 'A3.44', round: '5.5', tone: 'peach', permission: 'vehicle.view', built: true },
+      { href: '/nhac-bao-duong', label: 'Nhắc bảo dưỡng', icon: Gauge, screen: 'A3.45', round: '5.5', tone: 'sky', permission: 'vehicle.view', built: true },
+      { href: '/seri-bao-hanh', label: 'Sê-ri lốp, ắc quy, pin', icon: ShieldCheck, screen: 'A3.22', round: '5.4', tone: 'mint', permission: 'ro.view', built: true },
+      { href: '/lich-goi', label: 'Lịch gọi', icon: PhoneCall, screen: 'A3.41', round: '1.5', tone: 'rose', permission: 'customer.view', built: true },
     ],
   },
   {
@@ -104,7 +115,6 @@ export const NAV: NavGroup[] = [
     items: [
       { href: '/viec-cua-toi', label: 'Việc của tôi', icon: ClipboardList, screen: 'A4.01', round: '1.5', tone: 'sky', permission: 'ro.task.update', built: true },
       { href: '/lich-sua-chua', label: 'Lịch sửa chữa', icon: CalendarDays, screen: 'A3.40', round: '1.5', tone: 'peach', permission: 'booking.view', built: true },
-      { href: '/lich-goi', label: 'Lịch gọi', icon: PhoneCall, screen: 'A3.41', round: '1.5', tone: 'rose', permission: 'customer.view', built: true },
       { href: '/cuu-ho', label: 'Ca cứu hộ', icon: LifeBuoy, screen: 'A3.43', round: '4.1', tone: 'rose', permission: 'sos.manage', built: true },
       { href: '/doi-cuu-ho', label: 'Đội cứu hộ', icon: Truck, screen: 'A5.01', round: '4.1', tone: 'rose', permission: 'sos.handle', built: true },
     ],

@@ -80,6 +80,7 @@ flowchart LR
 
 | Chuyển dữ liệu ✅ | **Chuẩn bị nhập AppSheet** (`D3`, `M` kho, đơn hàng, báo cáo): quản lý hàng theo **lô** (bật trên sản phẩm; nhập hàng ghi số lô; xuất bán / chuyển kho lấy lô nhập trước – FIFO; chi tiết sản phẩm hiện các lô còn hàng); **giá vốn theo dòng** chốt khi giao xe → báo cáo lãi gộp đúng giá lô; **KTV theo từng hạng mục** (chọn trên bảng hạng mục, báo cáo năng suất có doanh thu theo dòng); **công nợ đầu kỳ âm** = khách trả trước |
 | Nhập AppSheet ✅ | **Nhập toàn bộ file AppSheet (.xlsx)** (`/khach-hang/nhap/toan-bo`): xem trước số liệu & vấn đề → nhập chạy nền 9 bước (NCC, khách, xe, sản phẩm, tồn & lô, đơn hàng, thu chi, lịch hẹn, cuộc gọi) có tiến độ, chạy tiếp được khi bị ngắt, nhập lại không tạo trùng (`legacy_refs`); công nợ khách / NCC theo số còn lại trên AppSheet, thu chi cũ dùng khoản mục riêng không trừ nợ lần nữa |
+| Chăm sóc xe ✅ | **Tách riêng 3 mảng nhắc** (nhóm menu *Chăm sóc xe*): **Hồ sơ xe & Nhắc hạn** (`/han-giay-to`: mọi xe kèm hạn đăng kiểm / bảo hiểm / phù hiệu, còn / quá bao nhiêu ngày, lọc theo loại & tình trạng, sửa hạn và số ngày nhắc trước riêng từng xe, số ngày mặc định của garage); **Nhắc bảo dưỡng** (`/nhac-bao-duong`: hạng mục lốp / dầu / ắc quy… trên mọi xe, ngày & km lúc thay, km đã chạy, hạn kế tiếp theo km hoặc thời gian); **Sê-ri lốp, ắc quy, pin** (`/seri-bao-hanh`); **Lịch gọi** tách tab Hạn giấy tờ / Bảo dưỡng / Hỏi thăm & khác |
 **Tổng cộng khoảng 22 vòng.** Sau P1 (khoảng 7 vòng), garage đã dùng được hằng ngày.
 
 ## 3. Hạ tầng theo thời gian

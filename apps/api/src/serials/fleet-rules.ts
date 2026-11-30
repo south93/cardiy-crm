@@ -342,3 +342,23 @@ export function matchRuleByItemName<T extends { code: string; active?: boolean; 
   }
   return null;
 }
+
+// ---------------- Hạn giấy tờ xe (đăng kiểm, bảo hiểm, phù hiệu) ----------------
+
+export type DocKind = 'DANG_KIEM' | 'BAO_HIEM' | 'PHU_HIEU';
+/** QUA_HAN: đã hết hạn · SAP_HET: trong khoảng nhắc trước · CON_HAN · CHUA_CO: chưa nhập ngày hết hạn */
+export type DocState = 'QUA_HAN' | 'SAP_HET' | 'CON_HAN' | 'CHUA_CO';
+export const DOC_KIND_LABEL: Record<DocKind, string> = { DANG_KIEM: 'Đăng kiểm', BAO_HIEM: 'Bảo hiểm', PHU_HIEU: 'Phù hiệu' };
+const DOC_RANK: Record<DocState, number> = { QUA_HAN: 0, SAP_HET: 1, CON_HAN: 2, CHUA_CO: 3 };
+
+/** Trạng thái một loại giấy tờ: còn bao nhiêu ngày, đã vào khoảng nhắc trước (remindDays) chưa */
+export function docState(expiry: Date | null, remindDays: number, today = vnToday()): { daysLeft: number | null; state: DocState } {
+  if (!expiry) return { daysLeft: null, state: 'CHUA_CO' };
+  const daysLeft = Math.round((vnDate(expiry).getTime() - vnDate(today).getTime()) / 86_400_000);
+  return { daysLeft, state: daysLeft < 0 ? 'QUA_HAN' : daysLeft <= remindDays ? 'SAP_HET' : 'CON_HAN' };
+}
+
+/** Trạng thái chung của xe = trạng thái gấp nhất trong các giấy tờ đang xét */
+export function worstDocState(states: DocState[]): DocState {
+  return states.reduce<DocState>((w, s) => (DOC_RANK[s] < DOC_RANK[w] ? s : w), 'CHUA_CO');
+}

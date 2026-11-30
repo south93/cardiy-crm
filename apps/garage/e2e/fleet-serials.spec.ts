@@ -79,7 +79,7 @@ test.describe('Nhắc lịch tự động, Bảo dưỡng Km/Thời gian & Sê-r
     await expect(page.getByTestId('vehicle-serials-panel')).toContainText(serialNo);
     await expect(page.getByTestId('vehicle-serials-panel')).toContainText('Còn bảo hành');
 
-    await page.getByTestId('sidebar').getByRole('link', { name: 'Sê-ri & Bảo hành' }).click();
+    await page.getByTestId('sidebar').getByRole('link', { name: 'Sê-ri lốp, ắc quy, pin' }).click();
     await expect(page).toHaveURL(/\/seri-bao-hanh$/);
     await page.getByTestId('serial-warranty-lookup-input').fill(formattedPlate);
     await page.getByTestId('serial-warranty-lookup-btn').click();
