@@ -2942,3 +2942,20 @@ model ProductImage {
   @@index([productId, sortOrder])
   @@map("product_images")
 }
+
+/// Nhân viên đã nghỉ việc: tài khoản bị khoá, ẩn khỏi danh sách, việc đang dở đã chuyển cho người nhận; lịch sử giữ nguyên tên người làm
+model StaffDeparture {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  membershipId   String   @unique @map("membership_id") @db.Uuid
+  /// Người nhận việc đang dở (null = để trống, giao lại sau)
+  transferredTo  String?  @map("transferred_to") @db.Uuid
+  /// Số việc đã chuyển: { orders, orderItems, bookings, appraisals }
+  transferred    Json     @default("{}")
+  note           String?
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId])
+  @@map("staff_departures")
+}

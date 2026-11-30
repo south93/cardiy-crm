@@ -1,9 +1,11 @@
 import { randomInt } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { normalizeVnPhone, scopeOfTenant } from '@cardiy/shared';
+import type { Prisma } from '@prisma/client';
 import { AccessService, type Access } from '../auth/access.service';
 import { AuthService } from '../auth/auth.service';
 import { AuditService } from '../audit/audit.service';
+import { OPEN_STATUSES } from '../orders/order-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import { canGrantRole, canManageMember } from './grant-rules';
 
@@ -49,8 +51,11 @@ export class StaffService {
       const scope = actor.branchIds;
       return m.roles.some((r) => r.branchId && scope.includes(r.branchId));
     });
+    const departures = new Map((await this.prisma.staffDeparture.findMany({ where: { tenantId: actor.tenantId } })).map((d) => [d.membershipId, d]));
+    const names = new Map(members.map((m) => [m.id, m.user.fullName]));
     const result = [];
     for (const m of visible) {
+      const dep = departures.get(m.id);
       const target = await this.accessService.get(m.id);
       result.push({
         membershipId: m.id,
@@ -63,6 +68,8 @@ export class StaffService {
         totpEnabled: m.user.totpEnabled,
         mustChangePassword: m.user.mustChangePassword,
         isSelf: m.id === actor.membershipId,
+        /** Đã nghỉ việc: ngày nghỉ, người nhận việc */
+        departure: dep ? { at: dep.createdAt, transferredTo: dep.transferredTo ? (names.get(dep.transferredTo) ?? null) : null, note: dep.note } : null,
         canManage: target ? canManageMember(actor, target) : false,
         roles: m.roles.map((r) => ({ roleId: r.role.id, code: r.role.code, name: r.role.name, branchId: r.branchId, branchName: r.branch?.name ?? null })),
       });
@@ -149,11 +156,72 @@ export class StaffService {
     const m = await this.loadTarget(actor, membershipId);
     await this.prisma.$transaction(async (tx) => {
       await tx.membership.update({ where: { id: m.id }, data: { status: locked ? 'LOCKED' : 'ACTIVE' } });
+      // Mở khoá = đi làm lại: bỏ đánh dấu nghỉ việc
+      if (!locked) await tx.staffDeparture.deleteMany({ where: { membershipId: m.id } });
       if (locked) await tx.session.updateMany({ where: { membershipId: m.id, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.audit.log({ tenantId: actor.tenantId, actorId: actor.userId, action: locked ? 'staff.locked' : 'staff.unlocked', entity: 'membership', entityId: m.id, ip }, tx);
     });
     await this.accessService.invalidate(m.id);
     return { status: 'ok' };
+  }
+
+  /** Việc đang dở của nhân viên (sẽ chuyển cho người nhận khi cho nghỉ việc) */
+  private openWork(tenantId: string, membershipId: string) {
+    const openOrder: Prisma.RepairOrderWhereInput = { tenantId, status: { in: OPEN_STATUSES } };
+    return {
+      advisorOrders: { ...openOrder, advisorId: membershipId } satisfies Prisma.RepairOrderWhereInput,
+      techOrders: { ...openOrder, technicianId: membershipId } satisfies Prisma.RepairOrderWhereInput,
+      orderItems: { technicianId: membershipId, order: openOrder } satisfies Prisma.OrderItemWhereInput,
+      bookings: { tenantId, technicianId: membershipId, status: { in: ['CHO_XAC_NHAN', 'DA_XAC_NHAN'] } } satisfies Prisma.BookingWhereInput,
+      appraisals: { tenantId, assignedMemberId: membershipId, status: { in: ['CHO_XAC_NHAN', 'DA_HEN', 'DANG_KIEM_DINH'] } } satisfies Prisma.UsedCarAppraisalWhereInput,
+    };
+  }
+
+  /** Đếm việc đang dở để hiện trước khi cho nghỉ việc */
+  async workload(actor: Access, membershipId: string) {
+    const m = await this.loadTarget(actor, membershipId);
+    const w = this.openWork(actor.tenantId, m.id);
+    const [advisorOrders, techOrders, orderItems, bookings, appraisals] = await Promise.all([
+      this.prisma.repairOrder.count({ where: w.advisorOrders }),
+      this.prisma.repairOrder.count({ where: w.techOrders }),
+      this.prisma.orderItem.count({ where: w.orderItems }),
+      this.prisma.booking.count({ where: w.bookings }),
+      this.prisma.usedCarAppraisal.count({ where: w.appraisals }),
+    ]);
+    return { advisorOrders, techOrders, orderItems, bookings, appraisals, total: advisorOrders + techOrders + orderItems + bookings + appraisals };
+  }
+
+  /**
+   * Cho nghỉ việc (thay cho xoá): khoá đăng nhập, ẩn khỏi danh sách, chuyển việc đang dở (đơn chưa giao, lịch hẹn sắp tới,
+   * thẩm định đang làm) cho người nhận. Không xoá gì: đơn đã giao, phiếu thu chi, báo cáo năng suất vẫn giữ tên người cũ.
+   */
+  async depart(actor: Access, membershipId: string, dto: { transferToId?: string | null; note?: string | null }, ip?: string) {
+    const m = await this.loadTarget(actor, membershipId);
+    if (m.id === actor.membershipId) throw new BadRequestException('Không tự cho mình nghỉ việc được');
+    if (await this.prisma.staffDeparture.findUnique({ where: { membershipId: m.id } })) throw new ConflictException('Nhân viên này đã nghỉ việc');
+    const to = dto.transferToId ?? null;
+    if (to) {
+      if (to === m.id) throw new BadRequestException('Chọn người nhận việc khác người nghỉ');
+      const target = await this.prisma.membership.findFirst({ where: { id: to, tenantId: actor.tenantId, status: 'ACTIVE' } });
+      if (!target || (await this.prisma.staffDeparture.findUnique({ where: { membershipId: to } }))) throw new BadRequestException('Người nhận việc không hợp lệ (phải là nhân viên đang làm)');
+    }
+    const w = this.openWork(actor.tenantId, m.id);
+    const moved = await this.prisma.$transaction(async (tx) => {
+      const r = {
+        advisorOrders: (await tx.repairOrder.updateMany({ where: w.advisorOrders, data: { advisorId: to } })).count,
+        techOrders: (await tx.repairOrder.updateMany({ where: w.techOrders, data: { technicianId: to } })).count,
+        orderItems: (await tx.orderItem.updateMany({ where: w.orderItems, data: { technicianId: to, technicianName: null } })).count,
+        bookings: (await tx.booking.updateMany({ where: w.bookings, data: { technicianId: to } })).count,
+        appraisals: (await tx.usedCarAppraisal.updateMany({ where: w.appraisals, data: { assignedMemberId: to } })).count,
+      };
+      await tx.membership.update({ where: { id: m.id }, data: { status: 'LOCKED' } });
+      await tx.session.updateMany({ where: { membershipId: m.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.staffDeparture.create({ data: { tenantId: actor.tenantId, membershipId: m.id, transferredTo: to, transferred: r, note: dto.note?.trim() || null, createdBy: actor.userId } });
+      await this.audit.log({ tenantId: actor.tenantId, actorId: actor.userId, action: 'staff.departed', entity: 'membership', entityId: m.id, after: { fullName: m.user.fullName, transferredTo: to, ...r }, ip }, tx);
+      return r;
+    });
+    await this.accessService.invalidate(m.id);
+    return { status: 'ok', moved };
   }
 
   /** Đặt lại mật khẩu: chỉ khi tài khoản không còn làm việc ở tenant khác (tránh chiếm tài khoản của garage khác). */

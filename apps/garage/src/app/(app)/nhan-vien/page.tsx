@@ -2,7 +2,7 @@
 
 import { Alert, Badge, Button, Card, Checkbox, Dialog, Field, Input, Select, Spinner } from '@cardiy/ui';
 import { normalizeVnPhone } from '@cardiy/shared';
-import { KeyRound, Lock, Pencil, Plus, ShieldCheck, Unlock, UserRound } from 'lucide-react';
+import { KeyRound, Lock, Pencil, Plus, RotateCcw, ShieldCheck, Unlock, UserMinus, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ExportButton } from '@/components/export-button';
 import { RequirePermission } from '@/components/require-permission';
@@ -138,6 +138,95 @@ function TempPasswordNotice({ name, phone, password, onClose }: { name: string; 
   );
 }
 
+interface Workload {
+  advisorOrders: number;
+  techOrders: number;
+  orderItems: number;
+  bookings: number;
+  appraisals: number;
+  total: number;
+}
+
+/** Cho nghỉ việc (thay cho xoá): chuyển việc đang dở cho người khác, khoá tài khoản, giữ lịch sử */
+function DepartDialog({ row, staff, onClose, onDone }: { row: StaffRow; staff: StaffRow[]; onClose: () => void; onDone: (msg: string) => void }) {
+  const [work, setWork] = useState<Workload | null>(null);
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<Workload>(`/staff/${row.membershipId}/workload`).then(setWork, () => setWork(null));
+  }, [row.membershipId]);
+  const candidates = staff.filter((s) => s.membershipId !== row.membershipId && s.status === 'ACTIVE' && !s.departure);
+  const save = async () => {
+    if (work && work.total > 0 && !to && !window.confirm('Chưa chọn người nhận: các việc đang dở sẽ để trống người phụ trách. Tiếp tục?')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ moved: Workload }>(`/staff/${row.membershipId}/depart`, { method: 'POST', body: { transferToId: to || null, note: note.trim() || null } });
+      const n = Object.values(r.moved).reduce((a, b) => a + b, 0);
+      const who = candidates.find((c) => c.membershipId === to)?.fullName;
+      onDone(`${row.fullName} đã nghỉ việc${n ? `; đã chuyển ${n} việc đang dở${who ? ` cho ${who}` : ''}` : ''}.`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Không thực hiện được');
+      setBusy(false);
+    }
+  };
+  const lines = work
+    ? ([
+        ['Đơn đang xử lý (phụ trách / cố vấn)', work.advisorOrders],
+        ['Đơn đang xử lý (KTV chính)', work.techOrders],
+        ['Hạng mục được giao trên đơn chưa giao', work.orderItems],
+        ['Lịch hẹn sắp tới', work.bookings],
+        ['Thẩm định xe cũ đang làm', work.appraisals],
+      ] as const)
+    : [];
+  return (
+    <Dialog open onClose={onClose} title={`Cho ${row.fullName} nghỉ việc`}>
+      <div className="space-y-3 text-sm" data-testid="depart-dialog">
+        <p className="text-slate-600">
+          Tài khoản bị khoá và ẩn khỏi danh sách. <b>Không xoá dữ liệu</b>: đơn đã giao, phiếu thu chi, báo cáo năng suất vẫn giữ tên {row.fullName}. Việc đang dở dưới đây được chuyển cho người nhận.
+        </p>
+        {!work ? (
+          <Spinner className="h-5 w-5 text-brand-600" />
+        ) : (
+          <ul className="space-y-1 rounded-xl bg-slate-50 p-3" data-testid="depart-workload">
+            {lines.map(([label, n]) => (
+              <li key={label} className="flex justify-between">
+                <span>{label}</span>
+                <b className="tabular-nums">{n}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Field label="Chuyển việc đang dở cho">
+          {(id) => (
+            <select id={id} value={to} onChange={(e) => setTo(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" data-testid="depart-transfer">
+              <option value="">— Để trống, giao lại sau —</option>
+              {candidates.map((c) => (
+                <option key={c.membershipId} value={c.membershipId}>
+                  {c.fullName} · {[...new Set(c.roles.map((r) => r.name))].join(', ')}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Ghi chú (không bắt buộc)">{(id) => <Input id={id} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: nghỉ từ 01/12" />}</Field>
+        {error && <Alert>{error}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Huỷ
+          </Button>
+          <Button onClick={() => void save()} disabled={busy || !work} data-testid="confirm-depart">
+            {busy && <Spinner />}
+            Cho nghỉ việc
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 export default function StaffPage() {
   const { can } = useAuth();
   const [staff, setStaff] = useState<StaffRow[] | null>(null);
@@ -146,6 +235,8 @@ export default function StaffPage() {
   const [dialog, setDialog] = useState<{ kind: 'create' } | { kind: 'edit'; row: StaffRow } | { kind: 'temp'; name: string; phone: string; password: string } | null>(null);
   const [notice, setNotice] = useState<{ tone: 'mint' | 'rose'; text: string } | null>(null);
   const [q, setQ] = useState('');
+  const [showDeparted, setShowDeparted] = useState(false);
+  const [departing, setDeparting] = useState<StaffRow | null>(null);
 
   const load = useCallback(async () => {
     const [s, r, b] = await Promise.all([api<StaffRow[]>('/staff'), api<RoleRow[]>('/roles'), api<BranchRow[]>('/branches')]);
@@ -159,8 +250,9 @@ export default function StaffPage() {
 
   const filtered = useMemo(() => {
     const k = q.trim().toLowerCase();
-    return (staff ?? []).filter((s) => !k || s.fullName.toLowerCase().includes(k) || s.phone.includes(k.replace(/\D/g, '') || '§'));
-  }, [staff, q]);
+    return (staff ?? []).filter((s) => (showDeparted ? !!s.departure : !s.departure) && (!k || s.fullName.toLowerCase().includes(k) || s.phone.includes(k.replace(/\D/g, '') || '§')));
+  }, [staff, q, showDeparted]);
+  const departedCount = (staff ?? []).filter((s) => s.departure).length;
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setNotice(null);
@@ -178,6 +270,16 @@ export default function StaffPage() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <Input placeholder="Tìm tên hoặc số điện thoại…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs rounded-full bg-white/80" aria-label="Tìm nhân viên" />
+          {(departedCount > 0 || showDeparted) && (
+            <button
+              type="button"
+              onClick={() => setShowDeparted((v) => !v)}
+              className={`rounded-full px-3 py-1.5 text-xs ${showDeparted ? 'bg-brand-600 text-white' : 'bg-white/80 text-slate-600 hover:bg-white'}`}
+              data-testid="toggle-departed"
+            >
+              {showDeparted ? '← Đang làm việc' : `Đã nghỉ việc (${departedCount})`}
+            </button>
+          )}
           <div className="flex-1" />
           <ExportButton<StaffRow>
             filename="danh-sach-nhan-vien"
@@ -253,7 +355,16 @@ export default function StaffPage() {
                       <td className="px-3 py-3 text-slate-600">{[...new Set(s.roles.map((r) => r.branchName ?? 'Mọi chi nhánh'))].join(', ')}</td>
                       <td className="px-3 py-3">
                         <div className="flex flex-wrap gap-1">
-                          {s.status === 'ACTIVE' ? <Badge tone="mint">Hoạt động</Badge> : <Badge tone="rose">Đã khoá</Badge>}
+                          {s.departure ? (
+                            <Badge tone="slate">
+                              Đã nghỉ việc {new Date(s.departure.at).toLocaleDateString('vi-VN')}
+                              {s.departure.transferredTo ? ` · việc chuyển cho ${s.departure.transferredTo}` : ''}
+                            </Badge>
+                          ) : s.status === 'ACTIVE' ? (
+                            <Badge tone="mint">Hoạt động</Badge>
+                          ) : (
+                            <Badge tone="rose">Đã khoá</Badge>
+                          )}
                           {s.mustChangePassword && <Badge tone="peach">Chờ đổi mật khẩu</Badge>}
                           {s.totpEnabled && (
                             <Badge tone="sky">
@@ -265,7 +376,21 @@ export default function StaffPage() {
                       </td>
                       <td className="px-3 py-3 text-slate-500">{s.lastLoginAt ? new Date(s.lastLoginAt).toLocaleString('vi-VN') : 'Chưa đăng nhập'}</td>
                       <td className="px-5 py-3">
-                        {s.canManage && can('staff.manage') && (
+                        {s.canManage && can('staff.manage') && s.departure && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              title="Đi làm lại"
+                              aria-label={`Cho ${s.fullName} đi làm lại`}
+                              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs text-mint-700 hover:bg-mint-100"
+                              onClick={() => window.confirm(`Mở lại tài khoản ${s.fullName}?`) && void act(() => api(`/staff/${s.membershipId}/unlock`, { method: 'POST' }), `${s.fullName} đã đi làm lại`)}
+                            >
+                              <RotateCcw className="h-4 w-4" />
+                              Đi làm lại
+                            </button>
+                          </div>
+                        )}
+                        {s.canManage && can('staff.manage') && !s.departure && (
                           <div className="flex justify-end gap-1">
                             <button type="button" title="Sửa" aria-label={`Sửa ${s.fullName}`} className="rounded-full p-2 text-slate-500 hover:bg-brand-50" onClick={() => setDialog({ kind: 'edit', row: s })}>
                               <Pencil className="h-4 w-4" />
@@ -306,6 +431,18 @@ export default function StaffPage() {
                                 <Unlock className="h-4 w-4" />
                               </button>
                             )}
+                            {!s.isSelf && (
+                              <button
+                                type="button"
+                                title="Cho nghỉ việc (thay cho xoá)"
+                                aria-label={`Cho ${s.fullName} nghỉ việc`}
+                                className="rounded-full p-2 text-slate-500 hover:bg-slate-100"
+                                onClick={() => setDeparting(s)}
+                                data-testid="depart-staff"
+                              >
+                                <UserMinus className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>
@@ -324,6 +461,19 @@ export default function StaffPage() {
           )}
         </Card>
       </div>
+
+      {departing && staff && (
+        <DepartDialog
+          row={departing}
+          staff={staff}
+          onClose={() => setDeparting(null)}
+          onDone={(msg) => {
+            setDeparting(null);
+            setNotice({ tone: 'mint', text: msg });
+            void load();
+          }}
+        />
+      )}
 
       <Dialog open={dialog?.kind === 'create'} onClose={() => setDialog(null)} title="Thêm nhân viên" wide>
         {dialog?.kind === 'create' && (
