@@ -56,15 +56,35 @@ describe('Lưu file trên S3', () => {
     expect(up.body.url).not.toContain(endpoint);
     const u = new URL(up.body.url);
     expect(u.pathname).toBe(`/api/files/raw/${up.body.id}`);
-    const res = await request(http).get(u.pathname + u.search).buffer(true).parse((r, cb) => {
-      const chunks: Buffer[] = [];
-      r.on('data', (c: Buffer) => chunks.push(c));
-      r.on('end', () => cb(null, Buffer.concat(chunks)));
-    }).expect(200);
+    const res = await request(http)
+      .get(u.pathname + u.search)
+      .buffer(true)
+      .parse((r, cb) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
     expect(res.headers['content-type']).toContain('image/png');
     expect(Buffer.compare(res.body as Buffer, PNG)).toBe(0);
     // Sửa chữ ký / hết hạn → từ chối
-    await request(http).get(`${u.pathname}?exp=${u.searchParams.get('exp')}&sig=sai`).expect(403);
-    await request(http).get(`${u.pathname}?exp=1&sig=${u.searchParams.get('sig')}`).expect(403);
+    await request(http)
+      .get(`${u.pathname}?exp=${u.searchParams.get('exp')}&sig=sai`)
+      .expect(403);
+    await request(http)
+      .get(`${u.pathname}?exp=1&sig=${u.searchParams.get('sig')}`)
+      .expect(403);
+  });
+
+  it('kho lưu trữ cấu hình sai (bucket không có): báo lỗi rõ ràng (502), không phải "Internal server error"', async () => {
+    const bad = await createApp({ FILE_STORAGE: 's3', S3_ENDPOINT: endpoint, S3_BUCKET: 'khong-co-bucket-nay', S3_ACCESS_KEY: accessKeyId, S3_SECRET_KEY: secretAccessKey, S3_FORCE_PATH_STYLE: true });
+    try {
+      const { token } = await login(bad, PHONES.owner);
+      const r = await request(bad.getHttpServer()).post('/api/files').set(bearer(token)).attach('file', PNG, 'loi.png').expect(502);
+      expect(r.body.message).toContain('Không lưu được ảnh lên kho lưu trữ');
+      expect(r.body.message).toContain('bucket');
+    } finally {
+      await bad.close();
+    }
   });
 });
