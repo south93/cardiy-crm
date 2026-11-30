@@ -18,6 +18,8 @@ const bool = z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v 
 const listSchema = z.object({
   view: z.enum(['hom-nay', 'sap-toi', 'da-xu-ly']).default('hom-nay'),
   kind: z.enum(KINDS).optional(),
+  /** Nhóm nhắc: hạn giấy tờ (đăng kiểm, bảo hiểm, phù hiệu) · bảo dưỡng · hỏi thăm & khác */
+  group: z.enum(['giay-to', 'bao-duong', 'cham-soc']).optional(),
   q: z.string().max(100).optional(),
   refresh: bool.optional(),
   page: z.coerce.number().int().min(1).default(1),

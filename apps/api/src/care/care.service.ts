@@ -230,7 +230,7 @@ export class CareService {
     return a.branchIds === 'ALL' ? {} : { OR: [{ branchId: null }, { branchId: { in: a.branchIds } }] };
   }
 
-  async list(a: Access, q: { view: View; kind?: CareKind; q?: string; page: number; pageSize: number; refresh?: boolean }) {
+  async list(a: Access, q: { view: View; kind?: CareKind; group?: CareGroup; q?: string; page: number; pageSize: number; refresh?: boolean }) {
     await this.generate(a.tenantId, q.refresh);
     const today = vnToday();
     const viewWhere: Prisma.CareTaskWhereInput =
@@ -242,10 +242,17 @@ export class CareService {
     const text = q.q?.trim();
     const where: Prisma.CareTaskWhereInput = {
       tenantId: a.tenantId,
-      AND: [this.branchWhere(a), viewWhere],
+      AND: [this.branchWhere(a), viewWhere, ...(q.group ? [careGroupWhere(q.group)] : [])],
       ...(q.kind ? { kind: q.kind } : {}),
       ...(text ? { customer: { OR: [{ searchText: { contains: searchKey(text) } }, { phone: { contains: text.replace(/\D/g, '').length >= 3 ? text.replace(/\D/g, '') : '§' } }] } } : {}),
     };
+    const open = (v: 'hom-nay' | 'sap-toi'): Prisma.CareTaskWhereInput =>
+      v === 'hom-nay' ? { status: { in: ['CAN_GOI', 'GOI_LAI'] }, dueDate: { lte: today } } : { status: { in: ['CAN_GOI', 'GOI_LAI'] }, dueDate: { gt: today, lte: addDays(today, LOOKAHEAD_DAYS) } };
+    const groupCounts = Object.fromEntries(
+      await Promise.all(
+        CARE_GROUPS.map(async (g) => [g, await this.prisma.careTask.count({ where: { tenantId: a.tenantId, AND: [this.branchWhere(a), open('hom-nay'), careGroupWhere(g)] } })] as const),
+      ),
+    ) as Record<CareGroup, number>;
     const [total, rows, counts] = await Promise.all([
       this.prisma.careTask.count({ where }),
       this.prisma.careTask.findMany({
@@ -260,7 +267,7 @@ export class CareService {
           this.prisma.careTask.count({
             where: {
               tenantId: a.tenantId,
-              AND: [this.branchWhere(a), v === 'hom-nay' ? { status: { in: ['CAN_GOI', 'GOI_LAI'] }, dueDate: { lte: today } } : { status: { in: ['CAN_GOI', 'GOI_LAI'] }, dueDate: { gt: today, lte: addDays(today, LOOKAHEAD_DAYS) } }],
+              AND: [this.branchWhere(a), open(v), ...(q.group ? [careGroupWhere(q.group)] : [])],
             },
           }),
         ),
@@ -272,6 +279,8 @@ export class CareService {
       page: q.page,
       pageSize: q.pageSize,
       counts: { 'hom-nay': counts[0], 'sap-toi': counts[1] },
+      /** Số việc cần gọi hôm nay của từng nhóm (cho tab nhóm) */
+      groupCounts,
       items: rows.map((r) => {
         const v = r.vehicleId ? vehicles.get(r.vehicleId) : null;
         return {
@@ -349,3 +358,13 @@ export class CareService {
     return { id: t.id };
   }
 }
+
+export const CARE_GROUPS = ['giay-to', 'bao-duong', 'cham-soc'] as const;
+export type CareGroup = (typeof CARE_GROUPS)[number];
+/** Nhóm nhắc: phù hiệu lưu là việc "Khác" có mã PHU_HIEU:… nên xếp vào nhóm hạn giấy tờ */
+export function careGroupWhere(g: CareGroup): Prisma.CareTaskWhereInput {
+  if (g === 'giay-to') return { OR: [{ kind: { in: ['DANG_KIEM', 'BAO_HIEM'] } }, { refKey: { startsWith: 'PHU_HIEU:' } }] };
+  if (g === 'bao-duong') return { kind: 'BAO_DUONG' };
+  return { kind: { in: ['HOI_THAM', 'KHAC'] }, NOT: { refKey: { startsWith: 'PHU_HIEU:' } } };
+}
+

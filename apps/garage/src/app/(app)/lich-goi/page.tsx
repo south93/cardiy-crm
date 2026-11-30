@@ -22,8 +22,17 @@ interface Page {
   page: number;
   pageSize: number;
   counts: Record<'hom-nay' | 'sap-toi', number>;
+  groupCounts?: Record<Group, number>;
   items: CareTask[];
 }
+/** Nhóm nhắc: hạn giấy tờ (đăng kiểm, bảo hiểm, phù hiệu) · bảo dưỡng · hỏi thăm & khác */
+type Group = 'giay-to' | 'bao-duong' | 'cham-soc';
+const GROUPS: { value: '' | Group; label: string }[] = [
+  { value: '', label: 'Tất cả' },
+  { value: 'giay-to', label: 'Hạn giấy tờ' },
+  { value: 'bao-duong', label: 'Bảo dưỡng' },
+  { value: 'cham-soc', label: 'Hỏi thăm & khác' },
+];
 const errMsg = (e: unknown, f: string) => (e instanceof ApiError ? (e.errors?.[0]?.message ?? e.message) : f);
 const tomorrow = () => {
   const d = new Date(Date.now() + 86_400_000);
@@ -102,6 +111,7 @@ function CallList() {
   const branchId = useCurrentBranch();
   const [view, setView] = useState<View>('hom-nay');
   const [kind, setKind] = useState('');
+  const [group, setGroup] = useState<'' | Group>('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Page | null>(null);
@@ -119,11 +129,12 @@ function CallList() {
     async (refresh = false) => {
       const p = new URLSearchParams({ view, page: String(page), pageSize: '30' });
       if (kind) p.set('kind', kind);
+      if (group) p.set('group', group);
       if (q.trim()) p.set('q', q.trim());
       if (refresh) p.set('refresh', 'true');
       setData(await api<Page>(`/care/tasks?${p}`));
     },
-    [view, kind, q, page],
+    [view, kind, group, q, page],
   );
   useEffect(() => {
     const t = setTimeout(() => void load(), q ? 250 : 0);
@@ -138,6 +149,23 @@ function CallList() {
   const manage = can('customer.manage');
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2" data-testid="care-groups">
+        <Tabs
+          tabs={GROUPS.map((g) => ({ value: g.value, label: `${g.label}${g.value && data?.groupCounts ? ` (${data.groupCounts[g.value]})` : ''}` }))}
+          value={group}
+          onChange={(v) => (setGroup(v), setKind(''), setPage(1))}
+        />
+        <span className="text-xs text-slate-500">
+          Quản lý riêng:{' '}
+          <Link href="/han-giay-to" className="text-brand-600 hover:underline">
+            hạn giấy tờ xe
+          </Link>
+          {' · '}
+          <Link href="/nhac-bao-duong" className="text-brand-600 hover:underline">
+            nhắc bảo dưỡng
+          </Link>
+        </span>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Tabs
           tabs={[

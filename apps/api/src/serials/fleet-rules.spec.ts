@@ -1,5 +1,7 @@
 import { renderSmsTemplate } from '../sms/sms';
 import {
+  docState,
+  worstDocState,
   computeNextDue,
   DEFAULT_MAINTENANCE_RULES,
   evaluateMaintenanceItem,
@@ -130,5 +132,23 @@ describe('Quy tắc Nhắc bảo dưỡng theo Km/Thời gian, Sê-ri Bảo hàn
       due_date: '25/12/2026',
     });
     expect(sms).toBe('[PHI LONG AUTO] Xe 61A-888.99: Han phu hieu xe (25/12/2026)');
+  });
+});
+
+describe('Hạn giấy tờ xe', () => {
+  const today = new Date('2026-11-30T00:00:00.000Z');
+  it('quá hạn / sắp hết (trong số ngày nhắc trước) / còn hạn / chưa nhập', () => {
+    expect(docState(new Date('2026-11-29T00:00:00.000Z'), 30, today)).toEqual({ daysLeft: -1, state: 'QUA_HAN' });
+    expect(docState(new Date('2026-11-30T00:00:00.000Z'), 30, today)).toEqual({ daysLeft: 0, state: 'SAP_HET' });
+    expect(docState(new Date('2026-12-30T00:00:00.000Z'), 30, today)).toEqual({ daysLeft: 30, state: 'SAP_HET' });
+    expect(docState(new Date('2026-12-31T00:00:00.000Z'), 30, today)).toEqual({ daysLeft: 31, state: 'CON_HAN' });
+    expect(docState(new Date('2026-12-31T00:00:00.000Z'), 45, today).state).toBe('SAP_HET');
+    expect(docState(null, 30, today)).toEqual({ daysLeft: null, state: 'CHUA_CO' });
+  });
+  it('xe lấy trạng thái gấp nhất', () => {
+    expect(worstDocState(['CON_HAN', 'SAP_HET', 'CHUA_CO'])).toBe('SAP_HET');
+    expect(worstDocState(['CON_HAN', 'QUA_HAN'])).toBe('QUA_HAN');
+    expect(worstDocState(['CHUA_CO', 'CHUA_CO'])).toBe('CHUA_CO');
+    expect(worstDocState([])).toBe('CHUA_CO');
   });
 });
