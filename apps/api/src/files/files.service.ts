@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { AppConfig } from '../config/app-config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -26,6 +26,7 @@ const URL_TTL_SECONDS = 60 * 60;
 
 @Injectable()
 export class FilesService {
+  private readonly logger = new Logger(FilesService.name);
   readonly driver: StorageDriver;
 
   constructor(
@@ -58,11 +59,35 @@ export class FilesService {
     if (!mime || !ALLOWED_MIME[mime]) throw new BadRequestException('Chỉ nhận ảnh JPG, PNG, WEBP hoặc file PDF');
     const now = new Date();
     const key = `${tenantId}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}.${ALLOWED_MIME[mime]}`;
-    await this.driver.put(key, file.buffer, mime);
+    try {
+      await this.driver.put(key, file.buffer, mime);
+    } catch (e) {
+      throw this.storageError(e);
+    }
     const name = Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200);
     const row = await this.prisma.fileObject.create({ data: { tenantId, storageKey: key, mime, size: file.size, name, uploadedBy: userId } });
     await this.audit.log({ tenantId, actorId: userId, action: 'file.uploaded', entity: 'file', entityId: row.id, after: { name, mime, size: file.size }, ip });
     return { id: row.id, name, mime, size: row.size, url: await this.driver.signedUrl(key, row.id, URL_TTL_SECONDS) };
+  }
+
+  /** Lỗi khi ghi lên kho lưu trữ (R2 / S3 / ổ đĩa): ghi log chi tiết, trả lỗi 502 có lý do dễ hiểu thay cho "Internal server error" */
+  private storageError(e: unknown) {
+    const err = e as { name?: string; Code?: string; code?: string; message?: string; $metadata?: { httpStatusCode?: number } };
+    const code = err.Code ?? err.name ?? err.code ?? 'Lỗi';
+    this.logger.error(`Không lưu được file lên kho lưu trữ (${this.config.get('FILE_STORAGE')}): ${code} ${err.message ?? ''} [HTTP ${err.$metadata?.httpStatusCode ?? '-'}]`);
+    const hint: Record<string, string> = {
+      InvalidAccessKeyId: 'S3_ACCESS_KEY không đúng hoặc khoá R2 đã bị xoá',
+      SignatureDoesNotMatch: 'S3_SECRET_KEY không khớp với S3_ACCESS_KEY',
+      AccessDenied: 'khoá R2 không có quyền ghi (cần quyền Object Read & Write cho bucket)',
+      NoSuchBucket: 'không có bucket S3_BUCKET trên R2',
+      RequestTimeTooSkewed: 'giờ máy chủ lệch, cần đồng bộ giờ VPS',
+      ENOTFOUND: 'không phân giải được S3_ENDPOINT',
+      ECONNREFUSED: 'không kết nối được S3_ENDPOINT',
+      ETIMEDOUT: 'kết nối kho lưu trữ quá thời gian',
+      EACCES: 'không có quyền ghi thư mục lưu file',
+      ENOSPC: 'ổ đĩa máy chủ đã đầy',
+    };
+    return new BadGatewayException(`Không lưu được ảnh lên kho lưu trữ: ${hint[code] ?? code}. Báo quản trị kiểm tra cấu hình lưu file.`);
   }
 
   /** Link xem file. Mặc định riêng tư (ký có hạn 1 giờ); `public: true` chỉ dùng cho ảnh hiển thị công khai trên sàn */
