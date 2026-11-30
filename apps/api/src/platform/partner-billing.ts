@@ -13,7 +13,7 @@ import { reserveNumbers } from '../crm/counters';
 import { BANKS, vietQrPayload } from '../orders/vietqr';
 import { PrismaService } from '../prisma/prisma.service';
 import { invoiceCode, platformTenantId } from './partner-applications';
-import { addDays, ISSUE_AHEAD_DAYS, nextPeriod, overdueDays, SUSPEND_AFTER_DAYS, vnDate } from './partner-rules';
+import { addDays, freeInvoiceData, ISSUE_AHEAD_DAYS, nextPeriod, overdueDays, SUSPEND_AFTER_DAYS, vnDate } from './partner-rules';
 
 const n = (b: bigint | number) => Number(b);
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -215,6 +215,7 @@ export class PartnerBillingService {
               periodTo: p.periodTo,
               amount: BigInt(p.amount),
               dueDate: p.dueDate,
+              ...freeInvoiceData(p.amount),
             },
           });
           issued.push(inv.code);

@@ -185,4 +185,25 @@ describe('Vòng 3.1: đăng ký đối tác, duyệt, phí gói', () => {
       .send({ garageName: 'X Garage', address: '1 Đường Test', representative: 'Trần Test', phone: randomPhone() })
       .expect(409);
   });
+
+  it('gói Miễn phí (0đ): duyệt xong đối tác hoạt động ngay; hoá đơn 0đ tự ghi đã thanh toán, kể cả kỳ sau', async () => {
+    const free = (await request(http).get('/api/platform/plans').set(bearer(sa)).expect(200)).body.find((p: { code: string }) => p.code === 'MIEN_PHI');
+    expect(free).toMatchObject({ name: 'Miễn phí', monthlyFee: 0, active: true });
+    const ph = randomPhone();
+    const r = await request(http)
+      .post('/api/public/partner-applications')
+      .send({ garageName: 'Garage Miễn Phí', address: '2 Đường Test', representative: 'Lê Test', phone: ph, planId: free.id })
+      .expect(201);
+    const l = await request(http).get(`/api/platform/applications?q=${r.body.code}`).set(bearer(sa)).expect(200);
+    const start = new Date(Date.now() - 40 * 86_400_000);
+    const ok = await request(http).post(`/api/platform/applications/${l.body.items[0].id}/approve`).set(bearer(sa)).send({ planId: free.id, startDate: ymd(start) }).expect(200);
+    expect(ok.body).toMatchObject({ activated: true, invoice: { amount: 0 } });
+    const p = (await request(http).get('/api/platform/partners').set(bearer(sa)).expect(200)).body.find((x: { id: string }) => x.id === ok.body.tenantId);
+    expect(p).toMatchObject({ status: 'HOAT_DONG', unpaid: 0, maxOverdueDays: 0 });
+    // Kỳ sau cũng 0đ, đã thanh toán, không bao giờ quá hạn
+    await request(http).post('/api/platform/invoices/issue-due').set(bearer(sa)).expect(200);
+    const inv = (await request(http).get(`/api/platform/invoices?tenantId=${ok.body.tenantId}`).set(bearer(sa)).expect(200)).body.items as { status: string; amount: number; paidMethod: string }[];
+    expect(inv.length).toBeGreaterThanOrEqual(2);
+    for (const i of inv) expect(i).toMatchObject({ status: 'DA_THANH_TOAN', amount: 0, paidMethod: 'MIEN_PHI' });
+  });
 });

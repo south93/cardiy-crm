@@ -58,7 +58,7 @@ function Applications() {
   const [planId, setPlanId] = useState('');
   const [start, setStart] = useState(today());
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ phone: string; tempPassword: string | null; invoice: { code: string; amount: number; dueDate: string } } | null>(null);
+  const [result, setResult] = useState<{ phone: string; tempPassword: string | null; invoice: { code: string; amount: number; dueDate: string }; activated?: boolean } | null>(null);
 
   const load = useCallback(() => api<typeof data>(`/platform/applications?${new URLSearchParams({ ...(status ? { status } : {}), ...(q.trim() ? { q: q.trim() } : {}) })}`).then(setData), [status, q]);
   useEffect(() => {
@@ -320,9 +320,13 @@ function Applications() {
             ) : (
               <Alert tone="sky">SĐT này đã có tài khoản: đối tác dùng mật khẩu hiện tại, chọn không gian đối tác sau khi đăng nhập.</Alert>
             )}
-            <p>
-              Hoá đơn kỳ đầu {result.invoice.code}: <span className="font-semibold">{fmtMoney(result.invoice.amount)}</span>, hạn {dmy(String(result.invoice.dueDate))}.
-            </p>
+            {result.activated ? (
+              <p data-testid="approve-free">Gói miễn phí: đối tác đã chuyển sang &quot;Hoạt động&quot;, không cần thu phí kỳ đầu.</p>
+            ) : (
+              <p>
+                Hoá đơn kỳ đầu {result.invoice.code}: <span className="font-semibold">{fmtMoney(result.invoice.amount)}</span>, hạn {dmy(String(result.invoice.dueDate))}.
+              </p>
+            )}
           </div>
         )}
       </Dialog>

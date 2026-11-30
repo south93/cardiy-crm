@@ -78,6 +78,8 @@ describe('Vòng 3.5: đánh giá từ sàn, phản ánh & xử lý vi phạm, th
 
     // Tạo Đối tác B riêng biệt để kiểm tra cô lập dữ liệu đa tenant và chế tài TAM_KHOA / GO_TIN
     const plans = await request(http).get('/api/public/plans').expect(200);
+    // Gói có phí (gói Miễn phí tự hoạt động khi duyệt, không qua bước kích hoạt tay)
+    const paidPlan = (plans.body as { id: string; monthlyFee: number }[]).find((p) => p.monthlyFee > 0)!;
     const phoneB = randomPhone();
     const submitted = await request(http)
       .post('/api/public/partner-applications')
@@ -87,14 +89,14 @@ describe('Vòng 3.5: đánh giá từ sàn, phản ánh & xử lý vi phạm, th
         province: 'Đà Nẵng',
         representative: 'Lê Đối Tác B',
         phone: phoneB,
-        planId: plans.body[0].id,
+        planId: paidPlan.id,
       })
       .expect(201);
     const appList = await request(http).get(`/api/platform/applications?q=${submitted.body.code}`).set(bearer(sa)).expect(200);
     const approved = await request(http)
       .post(`/api/platform/applications/${appList.body.items[0].id}/approve`)
       .set(bearer(sa))
-      .send({ planId: plans.body[0].id })
+      .send({ planId: paidPlan.id })
       .expect(200);
     partnerBTenantId = approved.body.tenantId;
     await request(http)

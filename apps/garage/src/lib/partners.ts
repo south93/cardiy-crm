@@ -109,6 +109,8 @@ export interface Invoice {
 }
 
 /** "350.000 đ / tháng" hoặc "810.000 đ / 3 tháng" */
-export const planPrice = (fee: number, months: number) => `${(fee * months).toLocaleString('vi-VN')} đ / ${months === 1 ? 'tháng' : `${months} tháng`}`;
+/** Hình thức thu phí đối tác (MIEN_PHI = kỳ 0đ của gói miễn phí) */
+export const PAID_METHOD: Record<string, string> = { CK: 'Chuyển khoản', TM: 'Tiền mặt', MIEN_PHI: 'Miễn phí' };
+export const planPrice = (fee: number, months: number) => (fee === 0 ? 'Miễn phí' : `${(fee * months).toLocaleString('vi-VN')} đ / ${months === 1 ? 'tháng' : `${months} tháng`}`);
 /** Ngày YYYY-MM-DD → dd/mm/yyyy */
 export const dmy = (s: string | null | undefined) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—');
