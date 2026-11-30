@@ -17,8 +17,11 @@ bash deploy/backup.sh || echo "(Bỏ qua sao lưu: database chưa chạy)"
 echo "==> Build và khởi động lại"
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
 
-echo "==> Dọn image cũ"
+echo "==> Dọn image cũ + bộ nhớ đệm build quá 24 giờ (không đụng database / ảnh)"
 docker image prune -f >/dev/null
+# Mỗi lần --build để lại cache; không dọn sẽ phình hàng chục GB sau vài chục lần cập nhật.
+# Giữ cache 24 giờ gần nhất để lần build sau vẫn nhanh.
+docker builder prune -af --filter "until=24h" >/dev/null || true
 
 echo "==> Kiểm tra sức khoẻ"
 for i in $(seq 1 60); do
