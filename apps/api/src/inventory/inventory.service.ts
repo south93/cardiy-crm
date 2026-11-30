@@ -4,6 +4,7 @@ import { Prisma, type OrderItemKind, type StockDocType } from '@prisma/client';
 import { AccessService, type Access } from '../auth/access.service';
 import { AuditService } from '../audit/audit.service';
 import { reserveNumbers } from '../crm/counters';
+import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { applyMovement, applyMovementWithCost, COMMON_MAKES, currentQty, DEFAULT_CATEGORIES } from './stock';
 
@@ -26,6 +27,8 @@ export interface ProductInput {
   active?: boolean;
   /** Quản lý theo lô: xuất kho lấy giá vốn theo lô nhập trước (FIFO) */
   trackLots?: boolean;
+  /** Ảnh sản phẩm theo thứ tự hiển thị (ảnh đầu = ảnh chính); undefined = không đổi */
+  imageFileIds?: string[];
 }
 
 export interface ProductQuery {
@@ -77,7 +80,27 @@ export class InventoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly files: FilesService,
   ) {}
+
+  /** Ảnh phải là file ảnh của chính garage; ghi lại toàn bộ danh sách ảnh theo thứ tự */
+  private async setImages(tx: Prisma.TransactionClient, tenantId: string, productId: string, fileIds: string[]) {
+    const ids = [...new Set(fileIds)];
+    for (const id of ids) await this.files.assertOwnedImage(id, tenantId);
+    await tx.productImage.deleteMany({ where: { productId } });
+    if (ids.length) await tx.productImage.createMany({ data: ids.map((fileId, i) => ({ tenantId, productId, fileId, sortOrder: i })) });
+  }
+
+  /** Link xem ảnh (có hạn) theo sản phẩm, theo thứ tự */
+  private async imagesOf(productIds: string[]) {
+    const rows = productIds.length ? await this.prisma.productImage.findMany({ where: { productId: { in: productIds } }, orderBy: { sortOrder: 'asc' } }) : [];
+    const out = new Map<string, { fileId: string; url: string }[]>();
+    for (const r of rows) {
+      const url = await this.files.signedUrl(r.fileId).catch(() => null);
+      if (url) out.set(r.productId, [...(out.get(r.productId) ?? []), { fileId: r.fileId, url }]);
+    }
+    return out;
+  }
 
   private seesCost(a: Access) {
     return a.permissions.includes('inventory.manage') || a.permissions.includes('finance.view');
@@ -166,6 +189,7 @@ export class InventoryService {
       }),
     ]);
     const cost = this.seesCost(a);
+    const images = await this.imagesOf(rows.map((p) => p.id));
     const zone = q.branchId ? (await this.prisma.branch.findFirst({ where: { id: q.branchId, tenantId: a.tenantId }, select: { priceZone: true } }))?.priceZone : null;
     return {
       total,
@@ -177,6 +201,7 @@ export class InventoryService {
         return {
           id: p.id,
           code: p.code,
+          imageUrl: images.get(p.id)?.[0]?.url ?? null,
           name: p.name,
           kind: p.kind,
           brand: p.brand,
@@ -238,6 +263,7 @@ export class InventoryService {
       note: p.note,
       active: p.active,
       trackLots: p.trackLots,
+      images: (await this.imagesOf([p.id])).get(p.id) ?? [],
       /** Các lô còn hàng, theo thứ tự sẽ xuất trước (FIFO) */
       lots: lots.map((l) => ({
         id: l.id,
@@ -279,7 +305,7 @@ export class InventoryService {
         code = `${dto.kind === 'DICH_VU' ? 'DV' : 'SP'}${String(await reserveNumbers(tx, a.tenantId, dto.kind === 'DICH_VU' ? 'service' : 'product')).padStart(6, '0')}`;
       }
       const vehicleMakes = makesOf(dto.vehicleMakes);
-      return tx.product.create({
+      const created = await tx.product.create({
         data: {
           tenantId: a.tenantId,
           code,
@@ -303,6 +329,8 @@ export class InventoryService {
           searchText: this.productSearch({ code, name: dto.name, brand: dto.brand, vehicleMakes }),
         },
       });
+      if (dto.imageFileIds?.length) await this.setImages(tx, a.tenantId, created.id, dto.imageFileIds);
+      return created;
     });
     await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'product.created', entity: 'product', entityId: p.id, after: { code: p.code, name: p.name, salePrice: dto.salePrice }, ip });
     return { id: p.id, code: p.code };
@@ -323,28 +351,31 @@ export class InventoryService {
     if (month && !year) throw new BadRequestException('Có tháng sản xuất thì cần nhập năm');
     const name = dto.name?.trim() ?? before.name;
     const brand = dto.brand === undefined ? before.brand : dto.brand?.trim() || null;
-    await this.prisma.product.update({
-      where: { id },
-      data: {
-        code,
-        name,
-        brand,
-        vehicleMakes,
-        ...(dto.kind ? { kind: dto.kind } : {}),
-        ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
-        ...(dto.unit !== undefined ? { unit: dto.unit?.trim() || null } : {}),
-        ...(dto.salePrice !== undefined ? { salePrice: BigInt(dto.salePrice) } : {}),
-        ...(dto.salePriceBd !== undefined ? { salePriceBd: dto.salePriceBd === null ? null : BigInt(dto.salePriceBd) } : {}),
-        ...(dto.vatPrice !== undefined ? { vatPrice: dto.vatPrice === null ? null : BigInt(dto.vatPrice) } : {}),
-        ...(dto.costPrice !== undefined ? { costPrice: BigInt(dto.costPrice) } : {}),
-        ...(dto.minStock !== undefined ? { minStock: dto.minStock === null ? null : new Prisma.Decimal(dto.minStock) } : {}),
-        ...(dto.mfgMonth !== undefined ? { mfgMonth: dto.mfgMonth } : {}),
-        ...(dto.mfgYear !== undefined ? { mfgYear: dto.mfgYear } : {}),
-        ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
-        ...(dto.active !== undefined ? { active: dto.active } : {}),
-        ...(dto.trackLots !== undefined ? { trackLots: (dto.kind ?? before.kind) === 'PHU_TUNG' && dto.trackLots } : {}),
-        searchText: this.productSearch({ code, name, brand, vehicleMakes }),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      if (dto.imageFileIds !== undefined) await this.setImages(tx, a.tenantId, id, dto.imageFileIds);
+      await tx.product.update({
+        where: { id },
+        data: {
+          code,
+          name,
+          brand,
+          vehicleMakes,
+          ...(dto.kind ? { kind: dto.kind } : {}),
+          ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
+          ...(dto.unit !== undefined ? { unit: dto.unit?.trim() || null } : {}),
+          ...(dto.salePrice !== undefined ? { salePrice: BigInt(dto.salePrice) } : {}),
+          ...(dto.salePriceBd !== undefined ? { salePriceBd: dto.salePriceBd === null ? null : BigInt(dto.salePriceBd) } : {}),
+          ...(dto.vatPrice !== undefined ? { vatPrice: dto.vatPrice === null ? null : BigInt(dto.vatPrice) } : {}),
+          ...(dto.costPrice !== undefined ? { costPrice: BigInt(dto.costPrice) } : {}),
+          ...(dto.minStock !== undefined ? { minStock: dto.minStock === null ? null : new Prisma.Decimal(dto.minStock) } : {}),
+          ...(dto.mfgMonth !== undefined ? { mfgMonth: dto.mfgMonth } : {}),
+          ...(dto.mfgYear !== undefined ? { mfgYear: dto.mfgYear } : {}),
+          ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
+          ...(dto.active !== undefined ? { active: dto.active } : {}),
+          ...(dto.trackLots !== undefined ? { trackLots: (dto.kind ?? before.kind) === 'PHU_TUNG' && dto.trackLots } : {}),
+          searchText: this.productSearch({ code, name, brand, vehicleMakes }),
+        },
+      });
     });
     await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'product.updated', entity: 'product', entityId: id, before: { name: before.name, salePrice: Number(before.salePrice) }, after: dto as Prisma.InputJsonValue, ip });
     return { status: 'ok' };

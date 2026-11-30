@@ -179,6 +179,14 @@ function Catalog() {
                     {data.items.map((p) => (
                       <tr key={p.id} onClick={() => router.push(`/danh-muc/${p.id}`)} className={`cursor-pointer border-b border-slate-50 last:border-0 hover:bg-white/70 ${p.active ? '' : 'opacity-50'}`} data-testid="product-row">
                         <td className="px-5 py-3">
+                          <div className="flex items-start gap-3">
+                          {p.imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={p.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-slate-100 object-cover" data-testid="product-thumb" />
+                          ) : (
+                            <div className="h-10 w-10 shrink-0 rounded-lg bg-slate-100" />
+                          )}
+                          <div className="min-w-0">
                           <Link href={`/danh-muc/${p.id}`} onClick={(e) => e.stopPropagation()} className="font-medium hover:text-brand-600">
                             {p.name}
                           </Link>
@@ -188,6 +196,8 @@ function Catalog() {
                             {p.kind === 'DICH_VU' && ' · Dịch vụ'}
                             {fmtMfg(p.mfgMonth, p.mfgYear) && ` · SX ${fmtMfg(p.mfgMonth, p.mfgYear)}`}
                             {!p.active && ' · Ngừng bán'}
+                          </div>
+                          </div>
                           </div>
                         </td>
                         <td className="px-3 py-3 text-slate-600">{p.category?.name ?? '—'}</td>

@@ -36,6 +36,8 @@ const productSchema = z.object({
   note: text(2000),
   active: z.boolean().optional(),
   trackLots: z.boolean().optional(),
+  /** Ảnh sản phẩm (id file đã tải lên), ảnh đầu tiên là ảnh chính */
+  imageFileIds: z.array(z.string().uuid()).max(8, 'Tối đa 8 ảnh').optional(),
 });
 const productCreate = productSchema.refine((v) => !v.mfgMonth || v.mfgYear, { message: 'Có tháng sản xuất thì cần nhập năm', path: ['mfgYear'] });
 const listSchema = z.object({
