@@ -87,7 +87,14 @@ export class FilesService {
       EACCES: 'không có quyền ghi thư mục lưu file',
       ENOSPC: 'ổ đĩa máy chủ đã đầy',
     };
-    return new BadGatewayException(`Không lưu được ảnh lên kho lưu trữ: ${hint[code] ?? code}. Báo quản trị kiểm tra cấu hình lưu file.`);
+    // Sai khoá: cho biết độ dài khoá đang dùng (không lộ giá trị) để phát hiện dán nhầm "Token value" thay cho Secret Access Key
+    const keyInfo =
+      code === 'SignatureDoesNotMatch' || code === 'InvalidAccessKeyId' ? ` (máy chủ đang dùng Access key ${this.keyLen('S3_ACCESS_KEY')} ký tự, Secret key ${this.keyLen('S3_SECRET_KEY')} ký tự; Cloudflare R2 cần 32 và 64)` : '';
+    return new BadGatewayException(`Không lưu được ảnh lên kho lưu trữ: ${hint[code] ?? code}${keyInfo}. Báo quản trị kiểm tra cấu hình lưu file.`);
+  }
+
+  private keyLen(name: 'S3_ACCESS_KEY' | 'S3_SECRET_KEY') {
+    return this.config.get(name)?.length ?? 0;
   }
 
   /** Link xem file. Mặc định riêng tư (ký có hạn 1 giờ); `public: true` chỉ dùng cho ảnh hiển thị công khai trên sàn */
