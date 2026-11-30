@@ -34,6 +34,7 @@ interface Product {
   note: string | null;
   active: boolean;
   trackLots: boolean;
+  images: { fileId: string; url: string }[];
   lots: { id: string; branchId: string; lotNo: string | null; qtyIn: number; qtyLeft: number; unitCost: number | null; receivedAt: string; source: string }[];
   stock: { branch: { id: string; code: string; name: string }; quantity: number }[];
   movements: { id: string; kind: string; branchId: string; quantity: number; balance: number; unitCost: number | null; document: { id: string; code: string } | null; order: { id: string; code: string } | null; note: string | null; at: string }[];
@@ -74,6 +75,7 @@ function ProductDetail() {
     note: p.note ?? '',
     active: p.active,
     trackLots: p.trackLots,
+    images: p.images,
   };
 
   return (
@@ -83,6 +85,22 @@ function ProductDetail() {
         Danh mục sản phẩm
       </Link>
       <Card className="flex flex-wrap items-start gap-4 p-5">
+        {p.images.length > 0 && (
+          <div className="flex gap-2" data-testid="product-gallery">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.images[0]!.url} alt={p.name} className="h-28 w-28 rounded-2xl border border-slate-100 object-cover" />
+            {p.images.length > 1 && (
+              <div className="grid grid-cols-2 gap-1.5">
+                {p.images.slice(1, 5).map((img, i) => (
+                  <a key={img.fileId} href={img.url} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={img.url} alt={`${p.name} ${i + 2}`} className="h-[3.25rem] w-[3.25rem] rounded-xl border border-slate-100 object-cover" />
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold" data-testid="product-name">

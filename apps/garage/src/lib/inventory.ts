@@ -26,6 +26,8 @@ export interface ProductRow {
   active: boolean;
   /** Quản lý theo lô (ghi số lô khi nhập) */
   trackLots?: boolean;
+  /** Ảnh chính (link có hạn) */
+  imageUrl?: string | null;
   minStock: number | null;
   mfgMonth: number | null;
   mfgYear: number | null;

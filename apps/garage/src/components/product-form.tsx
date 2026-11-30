@@ -1,10 +1,11 @@
 'use client';
 
 import { Alert, Button, Checkbox, Field, Input, Select, Spinner } from '@cardiy/ui';
-import { X } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { ImagePlus, Star, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
 import type { Category } from '@/lib/inventory';
+import { uploadImage } from '@/lib/marketplace';
 import { moneyInput, parseMoney, type ItemKind } from '@/lib/orders';
 
 export interface ProductFormValue {
@@ -25,9 +26,16 @@ export interface ProductFormValue {
   note: string;
   active: boolean;
   trackLots: boolean;
+  /** Ảnh sản phẩm (ảnh đầu = ảnh chính) */
+  images: ProductImage[];
 }
 
-export const emptyProduct = (categoryId = ''): ProductFormValue => ({ code: '', name: '', kind: 'PHU_TUNG', categoryId, brand: '', unit: '', salePrice: '', salePriceBd: '', vatPrice: '', costPrice: '', vehicleMakes: [], minStock: '', mfgMonth: '', mfgYear: '', note: '', active: true, trackLots: false });
+export interface ProductImage {
+  fileId: string;
+  url: string;
+}
+
+export const emptyProduct = (categoryId = ''): ProductFormValue => ({ code: '', name: '', kind: 'PHU_TUNG', categoryId, brand: '', unit: '', salePrice: '', salePriceBd: '', vatPrice: '', costPrice: '', vehicleMakes: [], minStock: '', mfgMonth: '', mfgYear: '', note: '', active: true, trackLots: false, images: [] });
 
 /** Chọn hãng xe dùng được: bấm chip hãng hay gặp, hoặc gõ thêm. Không chọn = dùng cho mọi xe. */
 function MakesField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
@@ -74,6 +82,78 @@ function MakesField({ value, onChange }: { value: string[]; onChange: (v: string
   );
 }
 
+const MAX_IMAGES = 8;
+
+/** Ảnh sản phẩm: tải nhiều ảnh (tự nén WebP), xoá, đặt ảnh chính (ảnh đầu tiên) */
+function ImagesField({ value, onChange }: { value: ProductImage[]; onChange: (v: ProductImage[]) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const add = async (files: FileList) => {
+    setBusy(true);
+    setErr(null);
+    const next = [...value];
+    try {
+      for (const f of Array.from(files).slice(0, MAX_IMAGES - value.length)) {
+        const up = await uploadImage(f);
+        next.push({ fileId: up.id, url: up.url });
+      }
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Không tải được ảnh');
+    } finally {
+      onChange(next);
+      setBusy(false);
+      if (input.current) input.current.value = '';
+    }
+  };
+  return (
+    <div className="space-y-2" data-testid="product-images-field">
+      <div className="flex flex-wrap gap-2">
+        {value.map((img, i) => (
+          <div key={img.fileId} className="group relative h-20 w-20 overflow-hidden rounded-xl border border-slate-200 bg-slate-50" data-testid="product-image-item">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={img.url} alt={`Ảnh ${i + 1}`} className="h-full w-full object-cover" />
+            {i === 0 ? (
+              <span className="absolute bottom-0 left-0 right-0 bg-brand-600/85 py-0.5 text-center text-[10px] font-medium text-white">Ảnh chính</span>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Đặt ảnh ${i + 1} làm ảnh chính`}
+                onClick={() => onChange([img, ...value.filter((x) => x.fileId !== img.fileId)])}
+                className="absolute bottom-1 left-1 grid h-6 w-6 place-items-center rounded-full bg-white/90 text-slate-600 opacity-0 shadow group-hover:opacity-100"
+              >
+                <Star className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label={`Xoá ảnh ${i + 1}`}
+              onClick={() => onChange(value.filter((x) => x.fileId !== img.fileId))}
+              className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-slate-900/70 text-white hover:bg-rose-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+        {value.length < MAX_IMAGES && (
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            disabled={busy}
+            className="grid h-20 w-20 place-items-center rounded-xl border border-dashed border-slate-300 text-slate-500 hover:border-brand-400 hover:text-brand-600"
+            aria-label="Thêm ảnh sản phẩm"
+          >
+            {busy ? <Spinner /> : <ImagePlus className="h-5 w-5" />}
+          </button>
+        )}
+      </div>
+      <input ref={input} type="file" accept="image/*" multiple hidden data-testid="product-image-input" onChange={(e) => e.target.files?.length && void add(e.target.files)} />
+      <p className="text-xs text-slate-500">Tối đa {MAX_IMAGES} ảnh (JPG, PNG, WebP), tự nén khi tải lên. Ảnh đầu tiên là ảnh chính; di chuột vào ảnh và bấm ★ để đổi.</p>
+      {err && <Alert>{err}</Alert>}
+    </div>
+  );
+}
+
 export function productPayload(v: ProductFormValue) {
   return {
     code: v.code.trim() || null,
@@ -93,6 +173,7 @@ export function productPayload(v: ProductFormValue) {
     note: v.note.trim() || null,
     active: v.active,
     trackLots: v.kind === 'PHU_TUNG' && v.trackLots,
+    imageFileIds: v.images.map((i) => i.fileId),
   };
 }
 
@@ -120,6 +201,10 @@ export function ProductForm({ initial, categories, submitLabel, showCost, onSubm
       <Field label="Tên sản phẩm / dịch vụ" className="sm:col-span-2">
         {(id) => <Input id={id} required value={v.name} onChange={(e) => set('name', e.target.value)} placeholder="VD: Lốp Michelin Primacy 4 215/55R17" autoFocus />}
       </Field>
+      <div className="sm:col-span-2">
+        <div className="mb-1.5 text-sm font-medium text-slate-700">Hình ảnh</div>
+        <ImagesField value={v.images} onChange={(imgs) => set('images', imgs)} />
+      </div>
       <Field label="Loại">
         {(id) => (
           <Select id={id} value={v.kind} onChange={(e) => set('kind', e.target.value as ItemKind)}>

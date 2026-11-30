@@ -281,6 +281,8 @@ erDiagram
 
 > **Đã làm (nhập toàn bộ AppSheet):** `legacy_imports` = một lần nhập file .xlsx (`status` XEM_TRUOC | DANG_NHAP | XONG | LOI, `summary`, `issues`, `progress` từng bước + `heartbeat`). `legacy_refs` (`tenant_id`, `sheet`, `legacy_id` → `entity_id`) ghi bản ghi đã tạo từ mã AppSheet (NCC, khách không SĐT, khách lẻ, tồn đầu kỳ theo mã hàng + chi nhánh, đơn, lịch hẹn) để nhập lại không tạo trùng; đơn và phiếu thu chi còn dùng mã AppSheet (`id_dh`, `id_tc`) làm `code`. `customers.import_batch_id` / `vehicles.import_batch_id` trỏ tới lần nhập. Phiếu thu chi cũ dùng khoản mục `CU_THU_BAN_HANG`, `CU_THU_CONG_NO`, `CU_TRA_NCC` (không gắn `customer_id` / `supplier_id`).
 
+> **Đã làm (ảnh sản phẩm):** `product_images` (`product_id`, `file_id`, `sort_order`) = ảnh của sản phẩm / dịch vụ trong danh mục garage, tối đa 8 ảnh, ảnh `sort_order` nhỏ nhất là ảnh chính. File ảnh phải là ảnh của chính garage (`file_objects`), hiển thị bằng link có chữ ký qua API.
+
 ```mermaid
 erDiagram
   catalog_products ||--o{ products : "liên kết SKU chuẩn"
