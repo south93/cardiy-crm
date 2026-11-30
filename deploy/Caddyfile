@@ -10,6 +10,21 @@
 (cardiy) {
 	encode zstd gzip
 
+	# File xác minh tên miền (Zalo, Google, Facebook…): thả file vào /var/www/xac-minh trên VPS,
+	# mở được ngay tại https://<tên miền>/<tên file>, không cần build lại web
+	# Chỉ file .html / .txt có thật trong thư mục (không chiếm trang chủ hay trang nào khác của web)
+	@xacminh {
+		path *.html *.txt
+		file {
+			root /var/www/xac-minh
+			try_files {path}
+		}
+	}
+	handle @xacminh {
+		root * /var/www/xac-minh
+		file_server
+	}
+
 	# API (mọi tên miền dùng chung một API)
 	handle /api/* {
 		reverse_proxy 127.0.0.1:4000

@@ -215,3 +215,12 @@ Sau khi đổi:
 - Zalo OA / ZNS: nếu mẫu tin có link, cập nhật tên miền mới trong trang quản lý Zalo; thêm tên miền mới vào danh sách tên miền được phép của ứng dụng Zalo nếu có dùng.
 - Tên miền cũ (nếu muốn giữ để chuyển hướng): thêm vào Caddyfile khối `tenmiencu.vn { redir https://philonggroup.com{uri} permanent }`.
 
+## File xác minh tên miền (Zalo, Google, Facebook…)
+
+Cách nhanh nhất là chọn xác minh bằng **bản ghi DNS TXT** (thêm ở nơi quản lý DNS, không đụng máy chủ). Nếu bắt buộc tải file HTML:
+
+1. Tạo thư mục một lần: `sudo mkdir -p /var/www/xac-minh && sudo chmod 755 /var/www/xac-minh`
+2. Tải file (VD `zalo_verifierXXXX.html`) vào `/var/www/xac-minh/` (FileZilla / `scp`). Đổi quyền đọc: `sudo chmod 644 /var/www/xac-minh/*`
+3. Caddyfile đã có khối phục vụ thư mục này (từ bản này trở đi): `sudo cp /opt/cardiy/deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy`
+4. Kiểm tra: `curl -I https://philonggroup.com/zalo_verifierXXXX.html` ra `200`, rồi bấm Xác thực.
+
