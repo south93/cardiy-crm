@@ -15,6 +15,7 @@ import { fmtMoney, type Paged } from '@/lib/crm';
 import { fetchAllPages } from '@/lib/export';
 import { DOC_TYPES, fmtMfg, fmtQty, type Category, type DocType, type ProductRow } from '@/lib/inventory';
 import { fmtDateTime } from '@/lib/orders';
+import { ALL_TIME, applyRange, DateRangeFilter, rangeSuffix, type DateRange } from '@/components/date-range-filter';
 
 interface DocRow {
   id: string;
@@ -170,19 +171,27 @@ function StockList({ branchId }: { branchId: string }) {
 function DocList({ branchId }: { branchId: string }) {
   const router = useRouter();
   const [type, setType] = useState('');
+  const [range, setRange] = useState<DateRange>(ALL_TIME);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Paged<DocRow> | null>(null);
   const buildQuery = useCallback(
     (pg: number, ps: number) => {
       const p = new URLSearchParams({ branchId, page: String(pg), pageSize: String(ps) });
       if (type) p.set('type', type);
+      applyRange(p, range);
       return `/stock-documents?${p}`;
     },
-    [branchId, type],
+    [branchId, type, range],
   );
   useEffect(() => {
     if (!branchId) return;
-    api<Paged<DocRow>>(buildQuery(page, 20)).then(setData);
+    let stale = false;
+    void api<Paged<DocRow>>(buildQuery(page, 20)).then((d) => {
+      if (!stale) setData(d);
+    });
+    return () => {
+      stale = true;
+    };
   }, [branchId, buildQuery, page]);
   return (
     <div className="space-y-3">
@@ -195,9 +204,10 @@ function DocList({ branchId }: { branchId: string }) {
             </option>
           ))}
         </Select>
+        <DateRangeFilter value={range} onChange={(r) => (setRange(r), setPage(1))} testId="doc-date-range" />
         <div className="flex-1" />
         <ExportButton<DocRow>
-          filename="phieu-kho"
+          filename={`phieu-kho${rangeSuffix(range)}`}
           sheetName="Phiếu kho"
           testId="export-stock-docs"
           disabled={!branchId || !data || data.total === 0}

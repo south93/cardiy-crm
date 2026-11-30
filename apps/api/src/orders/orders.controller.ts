@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { CurrentAuth, RequirePermissions } from '../common/auth.decorators';
 import { clientIp, type RequestAuth } from '../common/request-auth';
+import { dateRangeQuery } from '../common/date-range';
 import { ZodPipe } from '../common/zod.pipe';
 import { intakeInputSchema, photoInputItemSchema } from './media';
 import { OrdersService } from './orders.service';
@@ -58,6 +59,8 @@ const listSchema = z.object({
   q: z.string().max(100).optional(),
   /** me = việc của tôi (KTV chính là mình), none = chưa có KTV nhận */
   tech: z.enum(['me', 'none']).optional(),
+  /** Khoảng ngày (giờ VN): đơn đã xong lọc theo ngày giao / huỷ, đơn đang làm theo ngày nhận xe */
+  ...dateRangeQuery,
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });

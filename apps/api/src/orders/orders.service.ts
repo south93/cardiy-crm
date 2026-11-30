@@ -3,6 +3,7 @@ import { formatPlate, inspectionSummary, normalizePlate, searchKey, type Inspect
 import { Prisma, type OrderItemKind, type PaymentMethod } from '@prisma/client';
 import { AccessService, type Access } from '../auth/access.service';
 import { AuditService } from '../audit/audit.service';
+import { vnDayRange } from '../common/date-range';
 import { reserveNumbers } from '../crm/counters';
 import { applyMovementWithCost } from '../inventory/stock';
 import { awardOrderLoyaltyPoints } from '../marketing/loyalty-helper';
@@ -57,6 +58,8 @@ export interface OrderListQuery {
   vehicleId?: string;
   q?: string;
   tech?: 'me' | 'none';
+  from?: string;
+  to?: string;
   page: number;
   pageSize: number;
 }
@@ -148,8 +151,12 @@ export class OrdersService {
           : {};
     const text = q.q?.trim();
     if (q.branchId && !AccessService.canAccessBranch(a, q.branchId)) throw new ForbiddenException('Bạn không làm việc ở chi nhánh này');
+    const range = vnDayRange(q.from, q.to);
+    // Đơn đã xong: theo ngày giao xe / ngày huỷ; còn lại theo ngày nhận xe
+    const dateWhere: Prisma.RepairOrderWhereInput | null = range ? (q.view === 'done' ? { OR: [{ deliveredAt: range }, { cancelledAt: range }] } : { receivedAt: range }) : null;
     const where: Prisma.RepairOrderWhereInput = {
       tenantId: a.tenantId,
+      ...(dateWhere ? { AND: [dateWhere] } : {}),
       // Lọc chi nhánh đã kiểm tra quyền ở trên; không có thì giới hạn theo phạm vi người dùng
       ...(q.branchId ? { branchId: q.branchId } : this.branchWhere(a)),
       ...statusFilter,

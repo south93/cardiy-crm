@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { CurrentAuth, RequirePermissions } from '../common/auth.decorators';
 import { clientIp, type RequestAuth } from '../common/request-auth';
+import { dateRangeQuery } from '../common/date-range';
 import { ZodPipe } from '../common/zod.pipe';
 import { InventoryService } from './inventory.service';
 
@@ -66,6 +67,7 @@ const docList = z.object({
   branchId: z.string().uuid().optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...dateRangeQuery,
 });
 
 @Controller()

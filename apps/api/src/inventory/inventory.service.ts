@@ -4,6 +4,7 @@ import { Prisma, type OrderItemKind, type StockDocType } from '@prisma/client';
 import { AccessService, type Access } from '../auth/access.service';
 import { AuditService } from '../audit/audit.service';
 import { reserveNumbers } from '../crm/counters';
+import { vnDayRange } from '../common/date-range';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { applyMovement, applyMovementWithCost, COMMON_MAKES, currentQty, DEFAULT_CATEGORIES } from './stock';
@@ -509,12 +510,13 @@ export class InventoryService {
     return { id: doc.id, code: doc.code };
   }
 
-  async documents(a: Access, q: { type?: StockDocType; branchId?: string; page: number; pageSize: number }) {
+  async documents(a: Access, q: { type?: StockDocType; branchId?: string; from?: string; to?: string; page: number; pageSize: number }) {
     const branches = await this.prisma.branch.findMany({ where: { tenantId: a.tenantId }, select: { id: true, code: true, name: true } });
     const visible = this.branchIds(a, branches);
     const where: Prisma.StockDocumentWhereInput = {
       tenantId: a.tenantId,
       ...(q.type ? { type: q.type } : {}),
+      ...(vnDayRange(q.from, q.to) ? { createdAt: vnDayRange(q.from, q.to) } : {}),
       ...(q.branchId ? { OR: [{ branchId: q.branchId }, { toBranchId: q.branchId }] } : { OR: [{ branchId: { in: visible } }, { toBranchId: { in: visible } }] }),
     };
     if (q.branchId && !visible.includes(q.branchId)) throw new ForbiddenException('Bạn không làm việc ở chi nhánh này');
