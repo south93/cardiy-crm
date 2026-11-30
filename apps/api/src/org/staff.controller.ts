@@ -13,6 +13,7 @@ const createSchema = z.object({
   title: z.string().max(100).optional(),
   roles: z.array(assignment).min(1, 'Cần chọn ít nhất một vai trò').max(20),
 });
+const departSchema = z.object({ transferToId: z.string().uuid().nullable().optional(), note: z.string().trim().max(500).nullable().optional() });
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(100).optional(),
   title: z.string().max(100).nullable().optional(),
@@ -53,6 +54,20 @@ export class StaffController {
   @HttpCode(200)
   unlock(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
     return this.staff.setLocked(auth.access, id, false, clientIp(req));
+  }
+
+  @RequirePermissions('staff.manage')
+  @Get(':id/workload')
+  workload(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string) {
+    return this.staff.workload(auth.access, id);
+  }
+
+  /** Cho nghỉ việc (thay cho xoá nhân viên): khoá, ẩn, chuyển việc đang dở cho người khác, giữ lịch sử */
+  @RequirePermissions('staff.manage')
+  @Post(':id/depart')
+  @HttpCode(200)
+  depart(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(departSchema)) dto: z.infer<typeof departSchema>, @Req() req: Request) {
+    return this.staff.depart(auth.access, id, dto, clientIp(req));
   }
 
   @RequirePermissions('staff.manage')

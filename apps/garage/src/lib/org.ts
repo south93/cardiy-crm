@@ -33,6 +33,8 @@ export interface StaffRow {
   isSelf: boolean;
   canManage: boolean;
   roles: { roleId: string; code: string; name: string; branchId: string | null; branchName: string | null }[];
+  /** Đã nghỉ việc (null = đang làm) */
+  departure?: { at: string; transferredTo: string | null; note: string | null } | null;
 }
 
 export interface PermissionRow {
