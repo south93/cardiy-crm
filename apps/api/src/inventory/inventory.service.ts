@@ -7,7 +7,11 @@ import { reserveNumbers } from '../crm/counters';
 import { vnDayRange } from '../common/date-range';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyMovement, applyMovementWithCost, COMMON_MAKES, currentQty, DEFAULT_CATEGORIES } from './stock';
+import { decodeFile, mapHeaders, parseTable } from '../imports/appsheet';
+import { readXlsxTables } from '../imports/legacy/reader';
+import { isTireProduct, parseLotMfg } from './lot-rules';
+import { analyzeStockRows, STOCK_COLUMNS } from './stock-import-rules';
+import { applyMovement, applyMovementWithCost, COMMON_MAKES, currentQty, DEFAULT_CATEGORIES, enableLots } from './stock';
 
 export interface ProductInput {
   code?: string | null;
@@ -61,8 +65,8 @@ export interface DocInput {
   refNo?: string | null;
   note?: string | null;
   /** NHAP: quantity + unitCost · CHUYEN: quantity · DIEU_CHINH: countedQty (số đếm thực tế) */
-  /** lotNo: số lô / DOT khi nhập sản phẩm quản lý theo lô */
-  lines: { productId: string; quantity?: string | number; unitCost?: number; countedQty?: string | number; lotNo?: string | null }[];
+  /** lotNo: số lô / DOT · mfg: lô date (lốp: tuần/năm DOT "2625"; hàng khác: "15/06/2025" hoặc "06/2025") */
+  lines: { productId: string; quantity?: string | number; unitCost?: number; countedQty?: string | number; lotNo?: string | null; mfg?: string | null }[];
 }
 
 const DOC_PREFIX: Record<StockDocType, string> = { NHAP: 'PN', CHUYEN: 'PC', DIEU_CHINH: 'PK' };
@@ -217,6 +221,8 @@ export class InventoryService {
           vehicleMakes: p.vehicleMakes,
           active: p.active,
           trackLots: p.trackLots,
+          /** Lốp: lô date theo tuần/năm (mã DOT); hàng khác theo ngày hoặc tháng/năm */
+          tire: p.kind === 'PHU_TUNG' && isTireProduct({ name: p.name, category: p.category?.name, parentCategory: p.category?.parent?.name }),
           minStock: p.minStock === null ? null : num(p.minStock),
           mfgMonth: p.mfgMonth,
           mfgYear: p.mfgYear,
@@ -264,6 +270,7 @@ export class InventoryService {
       note: p.note,
       active: p.active,
       trackLots: p.trackLots,
+      tire: p.kind === 'PHU_TUNG' && isTireProduct({ name: p.name, category: p.category?.name, parentCategory: p.category?.parent?.name }),
       images: (await this.imagesOf([p.id])).get(p.id) ?? [],
       /** Các lô còn hàng, theo thứ tự sẽ xuất trước (FIFO) */
       lots: lots.map((l) => ({
@@ -274,6 +281,8 @@ export class InventoryService {
         qtyLeft: num(l.qtyLeft),
         unitCost: cost ? Number(l.unitCost) : null,
         receivedAt: l.receivedAt,
+        mfgDate: l.mfgDate,
+        mfgPrecision: l.mfgPrecision,
         source: l.source,
       })),
       stock: branches.filter((b) => visible.includes(b.id)).map((b) => ({ branch: b, quantity: num(p.stock.find((s) => s.branchId === b.id)?.quantity) })),
@@ -448,6 +457,144 @@ export class InventoryService {
     return { id: s.id, code: s.code };
   }
 
+  // ---------------- Tồn theo lô (lô date) ----------------
+
+  /**
+   * Các lô còn hàng ở chi nhánh: số lô / DOT, lô date, tồn lô, ngày nhập. Sắp lô date cũ trước
+   * (lô chưa ghi lô date xếp cuối) để biết hàng nào cần bán trước.
+   */
+  async lots(a: Access, q: { branchId: string; q?: string; categoryId?: string; olderThanMonths?: number; page: number; pageSize: number }) {
+    if (!AccessService.canAccessBranch(a, q.branchId)) throw new ForbiddenException('Bạn không làm việc ở chi nhánh này');
+    const text = q.q?.trim();
+    let categoryIds: string[] | undefined;
+    if (q.categoryId) categoryIds = [q.categoryId, ...(await this.prisma.productCategory.findMany({ where: { tenantId: a.tenantId, parentId: q.categoryId }, select: { id: true } })).map((c) => c.id)];
+    const cutoff = q.olderThanMonths ? new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - q.olderThanMonths, new Date().getUTCDate())) : null;
+    // Lọc theo sản phẩm (tên / mã / nhóm) trước, rồi lấy lô (bảng lô không nối khoá ngoài với sản phẩm)
+    const productFilter = text || categoryIds;
+    const productIds = productFilter
+      ? (
+          await this.prisma.product.findMany({
+            where: {
+              tenantId: a.tenantId,
+              deletedAt: null,
+              ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+              ...(text ? { OR: [{ searchText: { contains: searchKey(text) } }, { code: { contains: text.toUpperCase() } }] } : {}),
+            },
+            select: { id: true },
+          })
+        ).map((p) => p.id)
+      : null;
+    const where: Prisma.StockLotWhereInput = {
+      tenantId: a.tenantId,
+      branchId: q.branchId,
+      qtyLeft: { gt: 0 },
+      ...(cutoff ? { mfgDate: { lte: cutoff } } : {}),
+      ...(productIds ? { productId: { in: productIds } } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.stockLot.count({ where }),
+      this.prisma.stockLot.findMany({
+        where,
+        orderBy: [{ mfgDate: { sort: 'asc', nulls: 'last' } }, { receivedAt: 'asc' }, { createdAt: 'asc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      }),
+    ]);
+    const products = new Map(
+      (
+        await this.prisma.product.findMany({
+          where: { id: { in: [...new Set(rows.map((l) => l.productId))] }, deletedAt: null },
+          select: { id: true, code: true, name: true, unit: true, category: { select: { name: true, parent: { select: { name: true } } } } },
+        })
+      ).map((p) => [p.id, p]),
+    );
+    const cost = this.seesCost(a);
+    return {
+      total,
+      page: q.page,
+      pageSize: q.pageSize,
+      items: rows.map((l) => {
+        const p = products.get(l.productId);
+        return {
+          id: l.id,
+          product: {
+            id: l.productId,
+            code: p?.code ?? '',
+            name: p?.name ?? '(đã xoá)',
+            unit: p?.unit ?? null,
+            category: p?.category ? (p.category.parent ? `${p.category.parent.name} › ${p.category.name}` : p.category.name) : null,
+          },
+          lotNo: l.lotNo,
+          mfgDate: l.mfgDate,
+          mfgPrecision: l.mfgPrecision,
+          qtyIn: num(l.qtyIn),
+          qtyLeft: num(l.qtyLeft),
+          unitCost: cost ? Number(l.unitCost) : null,
+          receivedAt: l.receivedAt,
+          source: l.source,
+        };
+      }),
+    };
+  }
+
+  // ---------------- Nhập tồn kho từ file ----------------
+
+  /**
+   * Xem trước file tồn kho (CSV / Excel): đối chiếu sản phẩm, kiểm lô date, chia theo chi nhánh.
+   * Chưa ghi gì; bấm xác nhận thì trang web tạo phiếu nhập kho (mỗi chi nhánh một phiếu).
+   */
+  async importPreview(a: Access, file: { buffer: Buffer; originalname: string } | undefined, branchId: string | null) {
+    if (!AccessService.has(a, 'inventory.manage')) throw new ForbiddenException('Bạn không có quyền nhập kho');
+    if (!file?.buffer?.length) throw new BadRequestException('Chưa chọn file');
+    if (branchId && !AccessService.canAccessBranch(a, branchId)) throw new ForbiddenException('Bạn không làm việc ở chi nhánh này');
+    let table: { headers: string[]; rows: string[][] };
+    if (file.buffer.subarray(0, 2).toString('latin1') === 'PK') {
+      let sheets: Awaited<ReturnType<typeof readXlsxTables>>;
+      try {
+        sheets = await readXlsxTables(file.buffer);
+      } catch {
+        throw new BadRequestException('Không đọc được file Excel. Hãy lưu lại dạng .xlsx hoặc xuất CSV.');
+      }
+      const ok = (h: string[]) => {
+        const c = mapHeaders(h, STOCK_COLUMNS);
+        return c.qty !== undefined && (c.code !== undefined || c.name !== undefined);
+      };
+      table = sheets.find((t) => ok(t.headers)) ?? sheets[0] ?? { headers: [], rows: [] };
+    } else {
+      const d = decodeFile(file.buffer);
+      if (d.lossy) throw new BadRequestException('File mất dấu tiếng Việt (bảng mã cũ). Hãy lưu lại dạng "CSV UTF-8" hoặc .xlsx.');
+      table = parseTable(d.text);
+    }
+    if (!table.rows.length) throw new BadRequestException('File không có dòng dữ liệu nào');
+    const [products, branches] = await Promise.all([
+      this.prisma.product.findMany({
+        where: { tenantId: a.tenantId, deletedAt: null },
+        select: { id: true, code: true, name: true, kind: true, trackLots: true, category: { select: { name: true, parent: { select: { name: true } } } } },
+      }),
+      this.prisma.branch.findMany({ where: { tenantId: a.tenantId, deletedAt: null }, select: { id: true, code: true, name: true } }),
+    ]);
+    const visible = new Set(this.branchIds(a, branches));
+    let result: ReturnType<typeof analyzeStockRows>;
+    try {
+      result = analyzeStockRows(table.headers, table.rows, {
+        products: products.map((p) => ({ id: p.id, code: p.code, name: p.name, kind: p.kind, trackLots: p.trackLots, category: p.category?.name ?? null, parentCategory: p.category?.parent?.name ?? null })),
+        branches: branches.filter((b) => visible.has(b.id)),
+        defaultBranchId: branchId,
+      });
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    if (!result.lines.length) throw new BadRequestException(result.issues[0]?.message ?? 'Không có dòng nào nhập được');
+    return {
+      fileName: Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200),
+      summary: result.summary,
+      branches: branches.filter((b) => result.lines.some((l) => l.branchId === b.id)),
+      lines: result.lines,
+      issues: result.issues.slice(0, 300),
+      totalIssues: result.issues.length,
+    };
+  }
+
   // ---------------- Phiếu kho ----------------
 
   async createDocument(a: Access, dto: DocInput, ip?: string) {
@@ -455,7 +602,8 @@ export class InventoryService {
     if (!AccessService.has(a, need)) throw new ForbiddenException(dto.type === 'DIEU_CHINH' ? 'Điều chỉnh tồn cần Quản lý / Chủ garage duyệt' : 'Bạn không có quyền nhập / chuyển kho');
     if (!AccessService.canAccessBranch(a, dto.branchId)) throw new ForbiddenException('Bạn không làm việc ở chi nhánh này');
     if (!dto.lines.length) throw new BadRequestException('Phiếu chưa có dòng hàng nào');
-    if (new Set(dto.lines.map((l) => l.productId)).size !== dto.lines.length) throw new BadRequestException('Một sản phẩm chỉ ghi một dòng trên phiếu');
+    // Phiếu nhập: một sản phẩm được nhiều dòng (mỗi dòng một lô, VD lốp nhiều mã DOT)
+    if (dto.type !== 'NHAP' && new Set(dto.lines.map((l) => l.productId)).size !== dto.lines.length) throw new BadRequestException('Một sản phẩm chỉ ghi một dòng trên phiếu');
 
     const doc = await this.prisma.$transaction(async (tx) => {
       const branch = await tx.branch.findFirst({ where: { id: dto.branchId, tenantId: a.tenantId, deletedAt: null } });
@@ -465,7 +613,10 @@ export class InventoryService {
         if (!(await tx.branch.findFirst({ where: { id: dto.toBranchId, tenantId: a.tenantId, deletedAt: null } }))) throw new BadRequestException('Chi nhánh nhận không hợp lệ');
       }
       if (dto.supplierId && !(await tx.supplier.findFirst({ where: { id: dto.supplierId, tenantId: a.tenantId, deletedAt: null } }))) throw new BadRequestException('Nhà cung cấp không hợp lệ');
-      const products = await tx.product.findMany({ where: { id: { in: dto.lines.map((l) => l.productId) }, tenantId: a.tenantId, deletedAt: null } });
+      const products = await tx.product.findMany({
+        where: { id: { in: dto.lines.map((l) => l.productId) }, tenantId: a.tenantId, deletedAt: null },
+        include: { category: { select: { name: true, parent: { select: { name: true } } } } },
+      });
       const byId = new Map(products.map((p) => [p.id, p]));
 
       const lines = dto.lines.map((l, i) => {
@@ -475,7 +626,18 @@ export class InventoryService {
         const qty = dto.type === 'DIEU_CHINH' ? qtyOf(l.countedQty, true) : qtyOf(l.quantity);
         if (!qty) throw new BadRequestException(`Dòng ${i + 1} (${p.name}): số lượng không hợp lệ`);
         const unitCost = dto.type === 'NHAP' ? (l.unitCost ?? Number(p.costPrice)) : null;
-        return { p, qty, unitCost, lotNo: dto.type === 'NHAP' ? l.lotNo?.trim() || null : null };
+        if (dto.type !== 'NHAP') return { p, qty, unitCost, lotNo: null, mfg: null };
+        // Lô date: lốp theo tuần/năm (DOT), hàng khác theo ngày hoặc tháng/năm
+        const tire = isTireProduct({ name: p.name, category: p.category?.name, parentCategory: p.category?.parent?.name });
+        let lotNo = l.lotNo?.trim() || null;
+        let mfg: ReturnType<typeof parseLotMfg> = null;
+        try {
+          mfg = parseLotMfg(l.mfg || (tire && lotNo && /^(dot\s*)?\d{4}$/i.test(lotNo) ? lotNo : null), tire);
+        } catch (e) {
+          throw new BadRequestException(`Dòng ${i + 1} (${p.name}): ${(e as Error).message}`);
+        }
+        if (tire && mfg?.dot && !lotNo) lotNo = mfg.dot;
+        return { p, qty, unitCost, lotNo, mfg };
       });
 
       const code = `${DOC_PREFIX[dto.type]}${String(await reserveNumbers(tx, a.tenantId, `stockdoc.${dto.type}`)).padStart(6, '0')}`;
@@ -487,7 +649,20 @@ export class InventoryService {
       let changed = 0;
       for (const l of lines) {
         if (dto.type === 'NHAP') {
-          await applyMovement(tx, { ...base, branchId: dto.branchId, productId: l.p.id, kind: 'NHAP_HANG', quantity: l.qty, unitCost: l.unitCost, lotNo: l.lotNo });
+          // Có lô date mà sản phẩm chưa quản lý theo lô → bật (tồn cũ thành lô đầu kỳ, xuất trước).
+          // Chỉ ghi số lô (không lô date) cho hàng không quản lý lô: bỏ qua số lô như trước.
+          if (l.mfg && l.p.kind === 'PHU_TUNG') await enableLots(tx, a.tenantId, l.p.id);
+          await applyMovement(tx, {
+            ...base,
+            branchId: dto.branchId,
+            productId: l.p.id,
+            kind: 'NHAP_HANG',
+            quantity: l.qty,
+            unitCost: l.unitCost,
+            lotNo: l.lotNo,
+            mfgDate: l.mfg?.date ?? null,
+            mfgPrecision: l.mfg?.precision ?? null,
+          });
           await tx.product.update({ where: { id: l.p.id }, data: { costPrice: BigInt(l.unitCost ?? 0) } });
           changed++;
         } else if (dto.type === 'CHUYEN') {
