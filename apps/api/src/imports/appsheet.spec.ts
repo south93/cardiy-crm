@@ -65,9 +65,12 @@ describe('Chuẩn hoá giá trị', () => {
     expect(parseMoney('')).toBe(0);
     expect(parseDate('11/05/2026')).toBe('2026-05-11');
     expect(parseDate('31/02/2026')).toBeNull();
-    expect(parseOwner('Anh Thành (hội Dream) - 0888809666')).toEqual({ name: 'Anh Thành (hội Dream)', phone: '0888809666' });
-    expect(parseOwner('Công Ty A - B - 0784191288')).toEqual({ name: 'Công Ty A - B', phone: '0784191288' });
-    expect(parseOwner('Anh Lực - 51D61380')).toEqual({ name: 'Anh Lực - 51D61380', phone: null });
+    expect(parseOwner('Anh Thành (hội Dream) - 0888809666')).toEqual({ name: 'Anh Thành (hội Dream)', phone: '0888809666', branchCode: null });
+    expect(parseOwner('Công Ty A - B - 0784191288')).toEqual({ name: 'Công Ty A - B', phone: '0784191288', branchCode: null });
+    expect(parseOwner('Anh Lực - 51D61380')).toEqual({ name: 'Anh Lực - 51D61380', phone: null, branchCode: null })
+    // Cột "Thông tin hiển thị" của AppSheet: "Biển - [CNx] Tên - SĐT" (dữ liệu giả)
+    expect(parseOwner('61K39611 - CN3 ANH MẪU - 0900111222')).toEqual({ name: 'ANH MẪU', phone: '0900111222', branchCode: 'CN3' });
+    expect(parseOwner('93A58844 - Chị Thử - 0900333444')).toEqual({ name: 'Chị Thử', phone: '0900333444', branchCode: null });;
   });
 });
 
@@ -86,6 +89,11 @@ describe('Đọc file', () => {
     expect(detectKind(t.headers)).toBe('CUSTOMERS');
     expect(detectKind(['Thông tin khách hàng', 'Biển số', 'Hãng xe'])).toBe('VEHICLES');
     expect(detectKind(['Cột lạ'])).toBeNull();
+    expect(detectKind(['Thông tin hiển thị', 'Biển số', 'Hãng xe', 'Dòng xe', 'Đời xe', 'Size lốp', 'Km', 'Ghi chú'])).toBe('VEHICLES');
+    expect(detectKind(['bien_so', 'hang_xe', 'thong_tin_kh'])).toBe('VEHICLES');
+    // Nhập từ trang Xe: chỉ cần cột biển số
+    expect(detectKind(['Biển số', 'Hãng xe'])).toBeNull();
+    expect(detectKind(['Biển số', 'Hãng xe'], 'VEHICLES')).toBe('VEHICLES');
   });
 });
 
@@ -169,5 +177,32 @@ describe('Phân tích file xe', () => {
     const r = parseVehicles(['Anh Huy - 0918750686,61K37515,,Toyota,Vios,,,,,,,,,,'], ex);
     expect(r.plan.vehicleUpdates[0]).toMatchObject({ vehicleId: 'xe1', data: { model: 'Vios' }, setOwnerId: null });
     expect(r.issues.some((i) => i.message.includes('không đổi chủ tự động'))).toBe(true);
+  });
+
+  it('bảng "Xe" của AppSheet (Thông tin hiển thị = Biển - Tên - SĐT): một chủ nhiều xe, mỗi xe một chủ', () => {
+    const view = 'Thông tin hiển thị,Biển số,Hãng xe,Dòng xe,Đời xe,Size lốp,Km,Ghi chú';
+    const { headers, rows } = parseTable(
+      [
+        view,
+        '61K39611 - CN3 ANH MẪU - 0900111222,61K39611,MG,ZS,2020,205/60R16,188.605,',
+        '61K32236 - CN3 ANH MẪU - 0900111222,61K32236,MITSUBISHI,XPANDER,2023,205/55R17,,',
+        '93A58844 - Chị Thử - 0900333444,93A58844,TOYOTA,YARIS,,185/60R15,,',
+        '93A11111 - Khách lẻ,93A11111,TOYOTA,VIOS,,,,',
+      ].join('\n'),
+    );
+    expect(detectKind(headers)).toBe('VEHICLES');
+    const ex = empty();
+    ex.customersByPhone.set('0900333444', 'chi-thu-co-san');
+    const r = analyzeVehicles(headers, rows, ex);
+    expect(r.summary).toMatchObject({ newCustomers: 1, existingCustomers: 1, newVehicles: 4 });
+    const mau = r.plan.newCustomers[0]!;
+    expect(mau).toMatchObject({ name: 'ANH MẪU', phone: '0900111222', branchCode: 'CN3' });
+    expect(r.plan.missingBranchCodes).toEqual(['CN3']);
+    const by = Object.fromEntries(r.plan.newVehicles.map((v) => [v.plateNo, v]));
+    expect(by['61K39611']).toMatchObject({ ownerId: mau.id, make: 'MG', model: 'ZS', year: 2020, tireSize: '205/60R16', km: 188605 });
+    expect(by['61K32236']!.ownerId).toBe(mau.id);
+    expect(by['93A58844']!.ownerId).toBe('chi-thu-co-san');
+    // Khách lẻ: xe không gán chủ
+    expect(by['93A11111']!.ownerId).toBeNull();
   });
 });

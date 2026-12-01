@@ -1,7 +1,7 @@
 'use client';
 
-import { Badge, Card, Input, Select, Spinner } from '@cardiy/ui';
-import { Search } from 'lucide-react';
+import { Badge, Button, Card, Input, Select, Spinner } from '@cardiy/ui';
+import { FileUp, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import { ExportButton } from '@/components/export-button';
 import { Pager } from '@/components/pager';
 import { RequirePermission } from '@/components/require-permission';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { daysUntil, expiryText, expiryTone, fmtDate, fmtKm, type Paged } from '@/lib/crm';
 import { fetchAllPages } from '@/lib/export';
 import { badgeTypeLabel } from '@/lib/fleet';
@@ -33,6 +34,7 @@ interface Row {
 
 function VehiclesList() {
   const router = useRouter();
+  const { can } = useAuth();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -94,6 +96,14 @@ function VehiclesList() {
             { header: 'Hạn phù hiệu', value: (v) => (v.badgeExpiry ? fmtDate(v.badgeExpiry) : '') },
           ]}
         />
+        {can('data.import') && (
+          <Link href="/xe/nhap" data-testid="vehicle-import-link">
+            <Button variant="outline">
+              <FileUp className="h-4 w-4" />
+              Nhập từ Excel
+            </Button>
+          </Link>
+        )}
       </div>
       <Card className="overflow-hidden">
         {!data ? (
