@@ -84,7 +84,7 @@ function ProductDetail() {
         <ChevronLeft className="h-4 w-4" />
         Danh mục sản phẩm
       </Link>
-      <Card className="flex flex-wrap items-start gap-4 p-5">
+      <Card className="flex flex-col gap-4 p-5 md:flex-row md:flex-wrap md:items-start" data-testid="product-header">
         {p.images.length > 0 && (
           <div className="flex gap-2" data-testid="product-gallery">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -101,7 +101,7 @@ function ProductDetail() {
             )}
           </div>
         )}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 md:flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold" data-testid="product-name">
               {p.name}
@@ -122,7 +122,8 @@ function ProductDetail() {
           </div>
           {p.note && <p className="mt-2 text-sm text-slate-600">{p.note}</p>}
         </div>
-        <div className="text-right">
+        {/* Điện thoại: mỗi phần một hàng; máy tính: giá nằm bên phải */}
+        <div className="border-t border-slate-100 pt-3 md:border-0 md:pt-0 md:text-right">
           <div className="text-xs text-slate-500">Giá bán (Bình Phước)</div>
           <div className="text-xl font-semibold tabular-nums" data-testid="product-price">
             {fmtMoney(p.salePrice)}
@@ -137,7 +138,7 @@ function ProductDetail() {
         </div>
         {can('inventory.manage') && (
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setEdit(true)} data-testid="edit-product">
+            <Button variant="outline" onClick={() => setEdit(true)} data-testid="edit-product" className="flex-1 md:flex-none">
               <Pencil className="h-4 w-4" />
               Sửa
             </Button>

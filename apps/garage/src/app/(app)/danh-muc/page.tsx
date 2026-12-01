@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge, Button, Card, Dialog, Input, Select, Spinner } from '@cardiy/ui';
-import { FileUp, FolderPlus, Plus, Search } from 'lucide-react';
+import { ChevronDown, FileUp, FolderPlus, ListTree, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -11,7 +11,7 @@ import { ProductForm, emptyProduct, productPayload } from '@/components/product-
 import { RequirePermission } from '@/components/require-permission';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useCurrentBranch } from '@/lib/branch';
+import { setCurrentBranch, useCurrentBranch } from '@/lib/branch';
 import { fmtMoney } from '@/lib/crm';
 import { fetchAllPages } from '@/lib/export';
 import { fmtMfg, fmtQty, type Category, type ProductRow } from '@/lib/inventory';
@@ -19,7 +19,7 @@ import type { Paged } from '@/lib/crm';
 
 function Catalog() {
   const router = useRouter();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const branchId = useCurrentBranch();
   const [cats, setCats] = useState<Category[] | null>(null);
   const [cat, setCat] = useState('');
@@ -30,6 +30,8 @@ function Catalog() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Paged<ProductRow> | null>(null);
   const [open, setOpen] = useState(false);
+  // Điện thoại: danh mục thu gọn mặc định, bấm để mở
+  const [catsOpen, setCatsOpen] = useState(false);
   const [catDialog, setCatDialog] = useState<{ parentId: string | null } | null>(null);
   const [catName, setCatName] = useState('');
   const [catError, setCatError] = useState<string | null>(null);
@@ -58,13 +60,25 @@ function Catalog() {
     return () => clearTimeout(t);
   }, [buildQuery, page, branchId, q]);
 
-  const pickCat = (id: string) => (setCat(id), setPage(1));
+  const pickCat = (id: string) => (setCat(id), setPage(1), setCatsOpen(false));
   const total = cats?.reduce((s, c) => s + c.count, 0) ?? 0;
   const showCost = !!data?.items.some((p) => p.costPrice !== null);
+  const catLabel = (id: string) => cats?.flatMap((c) => [c, ...c.children]).find((c) => c.id === id)?.name;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <Card className="h-fit p-3" data-testid="category-tree">
+      <button
+        type="button"
+        onClick={() => setCatsOpen((o) => !o)}
+        aria-expanded={catsOpen}
+        data-testid="toggle-categories"
+        className="flex items-center gap-2 rounded-2xl bg-white/80 px-4 py-3 text-left text-sm font-medium shadow-card lg:hidden"
+      >
+        <ListTree className="h-4 w-4 text-brand-600" />
+        <span className="flex-1 truncate">Danh mục: {cat ? (catLabel(cat) ?? '…') : 'Tất cả'}</span>
+        <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${catsOpen ? 'rotate-180' : ''}`} />
+      </button>
+      <Card className={`h-fit p-3 ${catsOpen ? '' : 'hidden'} lg:block`} data-testid="category-tree">
         <button type="button" onClick={() => pickCat('')} className={`flex w-full justify-between rounded-xl px-3 py-2 text-sm ${!cat ? 'bg-brand-600 text-white' : 'hover:bg-slate-50'}`}>
           <span>Tất cả</span>
           <span className="opacity-70">{total}</span>
@@ -106,6 +120,16 @@ function Catalog() {
             <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <Input value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} placeholder="Mã, tên, thương hiệu…" className="rounded-full bg-white/80 pl-10" aria-label="Tìm sản phẩm" />
           </div>
+          {/* Điện thoại: thanh trên cùng không có ô chi nhánh → chọn ngay tại đây */}
+          {(me?.branches.length ?? 0) > 1 && (
+            <Select value={branchId} onChange={(e) => (setCurrentBranch(e.target.value), setPage(1))} className="w-auto rounded-full bg-white/80 md:hidden" aria-label="Chi nhánh" data-testid="catalog-branch">
+              {me!.branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          )}
           <Select value={kind} onChange={(e) => (setKind(e.target.value), setPage(1))} className="w-auto rounded-full bg-white/80" aria-label="Lọc loại">
             <option value="">Hàng hoá & dịch vụ</option>
             <option value="PHU_TUNG">Hàng hoá</option>
