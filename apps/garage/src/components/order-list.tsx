@@ -149,7 +149,7 @@ export function OrderListView({ view }: { view: 'open' | 'done' }) {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-testid="order-table">
+              <table className="m-cards w-full text-sm" data-testid="order-table">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="px-5 py-3 font-semibold">Đơn</th>
@@ -178,17 +178,17 @@ export function OrderListView({ view }: { view: 'open' | 'done' }) {
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Xe · Khách" className="px-3 py-3">
                         {o.vehicle ? <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-xs">{o.vehicle.plate}</span> : <span className="text-xs text-slate-500">Bán lẻ</span>}
                         <div className="mt-1 text-slate-700">{o.customer.name}</div>
                         <div className="text-xs text-slate-500">{o.customer.phone ?? ''}</div>
                       </td>
-                      <td className="max-w-xs px-3 py-3 text-slate-600">
+                      <td data-label="Yêu cầu" className="max-w-xs px-3 py-3 text-slate-600">
                         <div className="line-clamp-2">{o.request ?? '—'}</div>
                         <div className="text-xs text-slate-400">{o.itemCount} hạng mục · {o.branch.code}</div>
                       </td>
-                      <td className="px-3 py-3 text-slate-600">{o.technician?.name ?? '—'}</td>
-                      <td className="px-3 py-3 text-right">
+                      <td data-label="KTV" className="px-3 py-3 text-slate-600">{o.technician?.name ?? '—'}</td>
+                      <td data-label="Tổng tiền" className="px-3 py-3 text-right">
                         {o.total === null ? (
                           '—'
                         ) : (
@@ -198,7 +198,7 @@ export function OrderListView({ view }: { view: 'open' | 'done' }) {
                           </>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-slate-500">
+                      <td data-label="Ngày" className="px-5 py-3 text-slate-500">
                         {fmtDateTime(view === 'done' ? (o.deliveredAt ?? o.receivedAt) : o.receivedAt)}
                         {view === 'open' && o.promisedAt && <div className={`text-xs ${new Date(o.promisedAt) < new Date() ? 'text-rose-600' : 'text-slate-400'}`}>Hẹn: {fmtDateTime(o.promisedAt)}</div>}
                       </td>

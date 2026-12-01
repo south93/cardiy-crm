@@ -61,7 +61,7 @@ export function OrderItemsEditor({
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] text-sm">
+        <table className="m-cards w-full min-w-[980px] text-sm">
           <thead>
             <tr className="text-left text-xs text-slate-500">
               <th className="w-28 pb-2 font-medium">Phần</th>
@@ -82,10 +82,10 @@ export function OrderItemsEditor({
               const badQty = r.quantity !== '' && parseQty(r.quantity) === null;
               return (
                 <tr key={r.key} className="align-top" data-testid="item-row">
-                  <td className="py-1 pr-2">
+                  <td data-label="Phần" className="m-half py-1 pr-2">
                     <input aria-label={`Phần dòng ${i + 1}`} list="order-sections" className={cell} value={r.section} placeholder="—" onChange={(e) => set(r.key, { section: e.target.value })} />
                   </td>
-                  <td className="py-1 pr-2">
+                  <td data-label="Loại" className="py-1 pr-2">
                     <select aria-label={`Loại dòng ${i + 1}`} className={cell} value={r.kind} onChange={(e) => set(r.key, { kind: e.target.value as ItemDraft['kind'] })}>
                       {KINDS.map((k) => (
                         <option key={k.value} value={k.value}>
@@ -94,23 +94,23 @@ export function OrderItemsEditor({
                       ))}
                     </select>
                   </td>
-                  <td className="py-1 pr-2">
+                  <td data-label="Hạng mục" className="py-1 pr-2 m-full">
                     {r.code && <div className="mb-0.5 font-mono text-[11px] text-brand-600">{r.code}</div>}
                     <input aria-label={`Tên hạng mục dòng ${i + 1}`} className={cell} value={r.name} placeholder={r.kind === 'DICH_VU' ? 'VD: Thay dầu máy' : 'VD: Lốp Michelin 215/55R17'} onChange={(e) => set(r.key, { name: e.target.value })} />
                   </td>
-                  <td className="py-1 pr-2">
+                  <td data-label="ĐVT" className="py-1 pr-2">
                     <input aria-label={`ĐVT dòng ${i + 1}`} className={cell} value={r.unit} placeholder={r.kind === 'DICH_VU' ? 'lần' : 'cái'} onChange={(e) => set(r.key, { unit: e.target.value })} />
                   </td>
-                  <td className="py-1 pr-2">
+                  <td data-label="SL" className="py-1 pr-2">
                     <input aria-label={`Số lượng dòng ${i + 1}`} inputMode="decimal" className={`${cell} ${badQty ? 'border-rose-400' : ''}`} value={r.quantity} onChange={(e) => set(r.key, { quantity: e.target.value })} />
                   </td>
-                  <td className="py-1 pr-2">
+                  <td data-label="Đơn giá" className="py-1 pr-2">
                     <input aria-label={`Đơn giá dòng ${i + 1}`} inputMode="numeric" className={`${cell} text-right`} value={r.unitPrice} onChange={(e) => set(r.key, { unitPrice: moneyInput(parseMoney(e.target.value)) })} />
                   </td>
-                  <td className="py-1 pr-2">
+                  <td data-label="Giảm" className="py-1 pr-2">
                     <input aria-label={`Giảm giá dòng ${i + 1}`} inputMode="numeric" className={`${cell} text-right`} value={r.discount} onChange={(e) => set(r.key, { discount: moneyInput(parseMoney(e.target.value)) })} />
                   </td>
-                  <td className="py-1 pr-2">
+                  <td data-label="% Thuế" className="py-1 pr-2">
                     <select aria-label={`% thuế dòng ${i + 1}`} className={cell} value={r.vatRate} onChange={(e) => set(r.key, { vatRate: e.target.value })}>
                       {VAT_RATES.map((v) => (
                         <option key={v} value={String(v)}>
@@ -120,7 +120,7 @@ export function OrderItemsEditor({
                     </select>
                   </td>
                   {techs && (
-                    <td className="py-1 pr-2">
+                    <td data-label="KTV" className="py-1 pr-2">
                       <select
                         aria-label={`KTV dòng ${i + 1}`}
                         className={cell}
@@ -142,7 +142,7 @@ export function OrderItemsEditor({
                       </select>
                     </td>
                   )}
-                  <td className="py-1 pr-2 pt-3 text-right font-medium tabular-nums">{fmtMoney(draftAmount(r))}</td>
+                  <td data-label="Thành tiền" className="py-1 pr-2 pt-3 text-right font-medium tabular-nums">{fmtMoney(draftAmount(r))}</td>
                   <td className="py-1">
                     <button type="button" aria-label={`Xoá dòng ${i + 1}`} onClick={() => onChange(rows.filter((x) => x.key !== r.key))} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
                       <Trash2 className="h-4 w-4" />

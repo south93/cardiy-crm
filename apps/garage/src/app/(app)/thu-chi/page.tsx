@@ -407,7 +407,7 @@ function CashBook({ branchId }: { branchId: string }) {
             </table>
           </Card>
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="cash-table">
+            <table className="m-cards w-full text-sm" data-testid="cash-table">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                   <th className="px-5 py-3 font-semibold">Thời gian</th>
@@ -422,8 +422,8 @@ function CashBook({ branchId }: { branchId: string }) {
               <tbody>
                 {book.rows.map((r) => (
                   <tr key={r.source + r.id} className={`border-b border-slate-50 last:border-0 ${r.voided ? 'text-slate-400 line-through' : ''}`} data-testid="cash-row">
-                    <td className="whitespace-nowrap px-5 py-2.5 text-slate-500">{fmtDateTime(r.at)}</td>
-                    <td className="px-3 py-2.5">
+                    <td data-label="Thời gian" className="whitespace-nowrap px-5 py-2.5 text-slate-500">{fmtDateTime(r.at)}</td>
+                    <td data-label="Chứng từ" className="px-3 py-2.5">
                       {r.orderId ? (
                         <Link href={`/don-hang/${r.orderId}`} className="font-medium text-brand-600 hover:underline">
                           {r.code}
@@ -433,7 +433,7 @@ function CashBook({ branchId }: { branchId: string }) {
                       )}
                       <span className="ml-1 text-xs text-slate-400">{r.branch}</span>
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td data-label="Khoản mục · Người nộp / nhận" className="m-full px-3 py-2.5">
                       <div>{r.category}</div>
                       <div className="text-xs text-slate-500">
                         {r.party}
@@ -441,10 +441,10 @@ function CashBook({ branchId }: { branchId: string }) {
                         {r.voided && r.voidReason && ` · Huỷ: ${r.voidReason}`}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5">{methodLabel(r.method)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-mint-700">{r.type === 'THU' ? fmtMoney(r.amount) : ''}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-rose-600">{r.type === 'CHI' ? fmtMoney(r.amount) : ''}</td>
-                    <td className="px-5 py-2.5 text-slate-500">
+                    <td data-label="Hình thức" className="px-3 py-2.5">{methodLabel(r.method)}</td>
+                    <td data-label="Thu" className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-mint-700">{r.type === 'THU' ? fmtMoney(r.amount) : ''}</td>
+                    <td data-label="Chi" className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-rose-600">{r.type === 'CHI' ? fmtMoney(r.amount) : ''}</td>
+                    <td data-label="Người lập" className="px-5 py-2.5 text-slate-500">
                       {r.by}
                       {r.source === 'ENTRY' && !r.voided && can('finance.manage') && (
                         <button type="button" className="ml-2 text-xs text-rose-600 no-underline hover:underline" onClick={() => (setVoiding(r), setReason(''))}>

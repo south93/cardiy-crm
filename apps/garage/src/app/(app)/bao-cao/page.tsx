@@ -215,7 +215,7 @@ function GarageReportsBody() {
                     ]}
                   />
                 </div>
-                <table className="w-full text-left text-sm" data-testid="branch-kpi-table">
+                <table className="m-cards w-full text-left text-sm" data-testid="branch-kpi-table">
                   <thead className="border-b border-slate-100 text-xs uppercase text-slate-500">
                     <tr>
                       <th className="px-4 py-3">Hạng</th>
@@ -233,34 +233,34 @@ function GarageReportsBody() {
                   <tbody className="divide-y divide-slate-100">
                     {data.branchComparison.map((b) => (
                       <tr key={b.branchId} data-testid="branch-kpi-row">
-                        <td className="px-4 py-3">
+                        <td data-label="Hạng" className="px-4 py-3">
                           <Badge tone={b.rank === 1 ? 'brand' : 'slate'}>
                             <Award className="h-3 w-3" /> #{b.rank}
                           </Badge>
                         </td>
-                        <td className="px-4 py-3">
+                        <td data-label="Chi nhánh" className="px-4 py-3">
                           <div className="font-semibold text-slate-900">{b.name}</div>
                           <div className="font-mono text-xs text-slate-500">{b.code}</div>
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums font-medium">{b.ordersDelivered}</td>
-                        <td className="px-3 py-3 text-right tabular-nums font-semibold">{fmtMoney(b.roRevenue)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums">
+                        <td data-label="Xe giao" className="px-3 py-3 text-right tabular-nums font-medium">{b.ordersDelivered}</td>
+                        <td data-label="Doanh thu RO" className="px-3 py-3 text-right tabular-nums font-semibold">{fmtMoney(b.roRevenue)}</td>
+                        <td data-label="Lãi gộp (Biên)" className="px-3 py-3 text-right tabular-nums">
                           <div className="font-medium text-emerald-700">{fmtMoney(b.grossProfit)}</div>
                           <div className="text-xs text-slate-500">{fmtPct(b.marginPct)}</div>
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums text-xs">
+                        <td data-label="Thực thu / Chi" className="px-3 py-3 text-right tabular-nums text-xs">
                           <div className="font-medium text-sky-700">+{fmtMoney(b.collected)}</div>
                           <div className="text-rose-600">-{fmtMoney(b.expense)}</div>
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">
+                        <td data-label="SLA đúng hẹn" className="px-3 py-3 text-right tabular-nums">
                           <Badge tone={b.slaOnTimePct === null ? 'slate' : b.slaOnTimePct >= 85 ? 'mint' : 'peach'}>
                             {fmtPct(b.slaOnTimePct)}
                           </Badge>
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">
+                        <td data-label="Đang trễ" className="px-3 py-3 text-right tabular-nums">
                           {b.overdueOpen > 0 ? <Badge tone="rose">{b.overdueOpen} xe</Badge> : <span className="text-slate-400">0</span>}
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">
+                        <td data-label="Đánh giá" className="px-3 py-3 text-right tabular-nums">
                           {b.avgRating !== null ? (
                             <span className="inline-flex items-center gap-0.5 font-medium text-amber-600">
                               {b.avgRating} <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
@@ -269,7 +269,7 @@ function GarageReportsBody() {
                             '—'
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums text-xs">
+                        <td data-label="Thuê xe & KĐ" className="px-4 py-3 text-right tabular-nums text-xs">
                           {fmtMoney(b.rentalRevenue + b.appraisalRevenue)}
                         </td>
                       </tr>

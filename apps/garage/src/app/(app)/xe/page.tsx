@@ -97,7 +97,7 @@ function VehiclesList() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-testid="vehicle-table">
+              <table className="m-cards w-full text-sm" data-testid="vehicle-table">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="px-5 py-3 font-semibold">Biển số</th>
@@ -115,8 +115,8 @@ function VehiclesList() {
                         <Link href={`/xe/${v.id}`} onClick={(e) => e.stopPropagation()} className="font-mono font-semibold hover:text-brand-600">{v.plate}</Link>
                         {!v.plateValid && <Badge tone="peach" className="ml-2">Cần xem lại</Badge>}
                       </td>
-                      <td className="px-3 py-3 text-slate-600">{[v.make, v.model, v.year].filter(Boolean).join(' · ') || '—'}</td>
-                      <td className="px-3 py-3">
+                      <td data-label="Xe" className="px-3 py-3 text-slate-600">{[v.make, v.model, v.year].filter(Boolean).join(' · ') || '—'}</td>
+                      <td data-label="Chủ xe" className="px-3 py-3">
                         {v.owner ? (
                           <Link href={`/khach-hang/${v.owner.id}`} onClick={(e) => e.stopPropagation()} className="hover:text-brand-600">
                             {v.owner.name} <span className="text-xs text-slate-500">{v.owner.phone ?? ''}</span>
@@ -125,9 +125,9 @@ function VehiclesList() {
                           <span className="text-slate-400">Chưa có chủ</span>
                         )}
                       </td>
-                      <td className="px-3 py-3 text-slate-600">{fmtKm(v.odometerKm)}</td>
-                      <td className="px-3 py-3"><Badge tone={expiryTone(daysUntil(v.registrationExpiry))}>{expiryText(daysUntil(v.registrationExpiry), v.registrationExpiry)}</Badge></td>
-                      <td className="px-5 py-3">
+                      <td data-label="Số km" className="px-3 py-3 text-slate-600">{fmtKm(v.odometerKm)}</td>
+                      <td data-label="Đăng kiểm" className="px-3 py-3"><Badge tone={expiryTone(daysUntil(v.registrationExpiry))}>{expiryText(daysUntil(v.registrationExpiry), v.registrationExpiry)}</Badge></td>
+                      <td data-label="Bảo hiểm / Phù hiệu" className="px-5 py-3">
                         <div className="flex flex-wrap gap-1">
                           {v.insuranceExpiry && (
                             <Badge tone={expiryTone(daysUntil(v.insuranceExpiry))}>

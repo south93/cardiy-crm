@@ -109,3 +109,59 @@
     break-after: auto;
   }
 }
+
+/*
+ * Bảng dạng thẻ trên điện thoại: thêm class "m-cards" vào <table>,
+ * data-label="Tên cột" vào <td> để hiện nhãn nhỏ phía trên giá trị.
+ * Ô đầu tiên (hoặc ô có class m-full) chiếm cả hàng. Máy tính giữ nguyên bảng.
+ */
+@media (max-width: 767px) {
+  table.m-cards {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+  table.m-cards thead {
+    display: none;
+  }
+  table.m-cards tbody,
+  table.m-cards tfoot {
+    display: block;
+  }
+  table.m-cards tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 1rem;
+  }
+  table.m-cards td {
+    display: block;
+    min-width: 0;
+    width: auto !important;
+    padding: 0 !important;
+    text-align: left !important;
+  }
+  table.m-cards td:first-child,
+  table.m-cards td.m-full,
+  table.m-cards td[colspan] {
+    grid-column: 1 / -1;
+  }
+  table.m-cards td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 11px;
+    font-weight: 500;
+    color: rgb(148 163 184);
+  }
+  table.m-cards td.m-half {
+    grid-column: auto;
+  }
+  table.m-cards tbody tr + tr {
+    border-top: 1px solid rgb(241 245 249);
+  }
+  table.m-cards td:empty,
+  table.m-cards td.m-hide {
+    display: none;
+  }
+}

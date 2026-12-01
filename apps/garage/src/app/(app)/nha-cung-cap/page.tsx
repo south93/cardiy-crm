@@ -89,7 +89,7 @@ function Suppliers() {
             <Spinner className="h-6 w-6 text-brand-600" />
           </div>
         ) : (
-          <table className="w-full text-sm" data-testid="supplier-table">
+          <table className="m-cards w-full text-sm" data-testid="supplier-table">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                 <th className="px-5 py-3 font-semibold">Nhà cung cấp</th>
@@ -109,15 +109,15 @@ function Suppliers() {
                       {s.taxCode && ` · MST ${s.taxCode}`}
                     </div>
                   </td>
-                  <td className="px-3 py-3 text-slate-600">
+                  <td data-label="Liên hệ" className="px-3 py-3 text-slate-600">
                     {s.phone ?? '—'}
                     {s.address && <div className="text-xs text-slate-500">{s.address}</div>}
                   </td>
-                  <td className="px-3 py-3 text-right">
+                  <td data-label="Đã nhập" className="px-3 py-3 text-right">
                     <div className="tabular-nums">{fmtMoney(s.purchased)}</div>
                     <div className="text-xs text-slate-500">{s.receipts} phiếu nhập</div>
                   </td>
-                  <td className={`px-3 py-3 text-right font-semibold tabular-nums ${s.balance > 0 ? 'text-rose-600' : 'text-slate-400'}`} data-testid="supplier-balance">
+                  <td data-label="Còn nợ" className={`px-3 py-3 text-right font-semibold tabular-nums ${s.balance > 0 ? 'text-rose-600' : 'text-slate-400'}`} data-testid="supplier-balance">
                     {s.balance ? fmtMoney(s.balance) : '—'}
                   </td>
                   <td className="px-3 py-3">
