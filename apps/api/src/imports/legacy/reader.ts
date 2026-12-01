@@ -107,3 +107,14 @@ export function columns(t: SheetTable) {
     return i === undefined ? '' : (row[i] ?? '').trim();
   };
 }
+
+/** Đọc mọi sheet của một file .xlsx nhỏ (nhập khách / xe từ một bảng): tên sheet + tiêu đề + dòng */
+export async function readXlsxTables(buf: Buffer): Promise<{ name: string; headers: string[]; rows: string[][] }[]> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  return wb.worksheets.map((ws) => {
+    const t: SheetTable = { headers: [], rows: [], lines: [] };
+    ws.eachRow((row, n) => pushRow(t, row.values as ExcelJS.CellValue[], n));
+    return { name: ws.name.trim(), headers: t.headers, rows: t.rows };
+  });
+}

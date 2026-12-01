@@ -7,7 +7,8 @@ import { customerCode, reserveNumbers } from '../crm/counters';
 import { customerSearchText } from '../crm/customers.service';
 import { vehicleSearchText } from '../crm/vehicles.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { analyzeCustomers, analyzeVehicles, decodeFile, detectKind, parseTable, type ExistingData, type ImportPlan, type Issue } from './appsheet';
+import { analyzeCustomers, analyzeVehicles, decodeFile, detectKind, parseTable, type ExistingData, type ImportKind, type ImportPlan, type Issue } from './appsheet';
+import { readXlsxTables } from './legacy/reader';
 
 const CHUNK = 1000;
 const ISSUE_PREVIEW = 300;
@@ -30,17 +31,47 @@ export class ImportsService {
   }
 
   /** Bước 1: đọc file, phân tích, lưu kết quả xem trước. Chưa ghi dữ liệu khách / xe. */
-  async preview(actor: Access, file: { buffer: Buffer; originalname: string } | undefined, ip?: string) {
+  /**
+   * Đọc file CSV hoặc Excel (.xlsx). Với .xlsx: chọn sheet đúng loại (ưu tiên sheet "XE" / "KHACH_HANG").
+   * expect: trang gọi (Xe → VEHICLES, Khách → không giới hạn)
+   */
+  private async readTable(file: { buffer: Buffer }, expect?: ImportKind) {
+    const isXlsx = file.buffer.subarray(0, 2).toString('latin1') === 'PK';
+    if (!isXlsx) {
+      const decoded = decodeFile(file.buffer);
+      if (decoded.lossy) {
+        throw new BadRequestException(
+          'File được lưu bằng bảng mã cũ nên đã mất dấu tiếng Việt (chữ bị thay bằng "?"). Hãy xuất lại: Google Sheets → Tệp → Tải xuống → CSV, hoặc Excel → Lưu thành "CSV UTF-8".',
+        );
+      }
+      const t = parseTable(decoded.text);
+      return { ...t, encoding: decoded.encoding as string, kind: detectKind(t.headers, expect) };
+    }
+    let sheets: Awaited<ReturnType<typeof readXlsxTables>>;
+    try {
+      sheets = await readXlsxTables(file.buffer);
+    } catch {
+      throw new BadRequestException('Không đọc được file Excel. Hãy lưu lại dạng .xlsx hoặc xuất CSV.');
+    }
+    const prefer = expect === 'VEHICLES' ? 'XE' : expect === 'CUSTOMERS' ? 'KHACH_HANG' : null;
+    const ranked = [...sheets].sort((a, b) => Number(b.name.toUpperCase() === prefer) - Number(a.name.toUpperCase() === prefer));
+    const hit = ranked.find((t) => (expect ? detectKind(t.headers, expect) === expect : detectKind(t.headers)));
+    const t = hit ?? sheets[0] ?? { headers: [], rows: [] };
+    return { headers: t.headers, rows: t.rows, encoding: 'xlsx', kind: hit ? detectKind(t.headers, expect) : null };
+  }
+
+  /** Bước 1: đọc file, phân tích, lưu kết quả xem trước. Chưa ghi dữ liệu khách / xe. */
+  async preview(actor: Access, file: { buffer: Buffer; originalname: string } | undefined, ip?: string, expect?: ImportKind) {
     if (!file?.buffer?.length) throw new BadRequestException('Chưa chọn file');
-    const decoded = decodeFile(file.buffer);
-    if (decoded.lossy) {
+    const { headers, rows, encoding, kind } = await this.readTable(file, expect);
+    if (!kind) {
       throw new BadRequestException(
-        'File được lưu bằng bảng mã cũ nên đã mất dấu tiếng Việt (chữ bị thay bằng "?"). Hãy xuất lại: Google Sheets → Tệp → Tải xuống → CSV, hoặc Excel → Lưu thành "CSV UTF-8".',
+        expect === 'VEHICLES'
+          ? 'Không nhận ra file xe. Cần cột "Biển số" (và nên có "Thông tin khách hàng" / "Thông tin hiển thị" dạng "Tên - SĐT" để gán chủ xe).'
+          : 'Không nhận ra file. Cần file khách hàng (có cột "Tên khách hàng", "Điện thoại") hoặc file xe (có cột "Biển số", "Thông tin khách hàng").',
       );
     }
-    const { headers, rows } = parseTable(decoded.text);
-    const kind = detectKind(headers);
-    if (!kind) throw new BadRequestException('Không nhận ra file. Cần file khách hàng (có cột "Tên khách hàng", "Điện thoại") hoặc file xe (có cột "Biển số", "Thông tin khách hàng").');
+    if (expect && kind !== expect) throw new BadRequestException(expect === 'VEHICLES' ? 'Đây là file khách hàng. Nhập file khách ở trang Khách hàng → Nhập từ AppSheet.' : 'Không đúng loại file.');
     if (!rows.length) throw new BadRequestException('File không có dòng dữ liệu nào');
 
     const existing = await this.loadExisting(actor.tenantId);
@@ -51,7 +82,7 @@ export class ImportsService {
         tenantId: actor.tenantId,
         kind,
         fileName: name,
-        encoding: decoded.encoding,
+        encoding,
         summary: { ...result.summary, missingBranchCodes: result.plan.missingBranchCodes } as unknown as Prisma.InputJsonValue,
         issues: result.issues as unknown as Prisma.InputJsonValue,
         plan: result.plan as unknown as Prisma.InputJsonValue,

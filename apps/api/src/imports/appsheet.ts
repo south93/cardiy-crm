@@ -93,27 +93,35 @@ export const CUSTOMER_COLUMNS: FieldAliases = {
   plates: ['chi tiet xe', 'bien so', 'bien so xe', 'xe'],
 };
 
+/** Cột file xe: tên hiển thị trên AppSheet ("Thông tin hiển thị", "Biển số"…) hoặc tên gốc của sheet XE (bien_so, hang_xe…) */
 export const VEHICLE_COLUMNS: FieldAliases = {
-  owner: ['thong tin khach hang', 'khach hang', 'chu xe'],
-  plate: ['bien so', 'bien so xe'],
-  make: ['hang xe', 'hang'],
-  model: ['dong xe', 'dong'],
-  year: ['doi xe', 'nam san xuat', 'nam sx'],
-  color: ['mau xe', 'mau'],
-  vin: ['so vin', 'vin', 'so khung'],
-  tireSize: ['size lop', 'co lop', 'kich thuoc lop'],
-  km: ['km', 'so km', 'odo'],
-  fuel: ['loai nhien lieu', 'nhien lieu'],
-  transmission: ['loai hop so', 'hop so'],
-  note: ['ghi chu'],
-  createdAt: ['ngay tao'],
+  owner: ['thong tin khach hang', 'thong tin hien thi', 'thong_tin_kh', 'khach hang', 'chu xe'],
+  plate: ['bien so', 'bien so xe', 'bien_so'],
+  make: ['hang xe', 'hang', 'hang_xe'],
+  model: ['dong xe', 'dong', 'dong_xe'],
+  year: ['doi xe', 'nam san xuat', 'nam sx', 'doi_xe'],
+  color: ['mau xe', 'mau', 'mau son', 'mau_xe'],
+  vin: ['so vin', 'vin', 'so khung', 'so_vin'],
+  tireSize: ['size lop', 'co lop', 'kich thuoc lop', 'size_lop'],
+  km: ['km', 'so km', 'odo', 'km_chay', 'so km chay'],
+  fuel: ['loai nhien lieu', 'nhien lieu', 'nhien_lieu'],
+  transmission: ['loai hop so', 'hop so', 'hop_so'],
+  note: ['ghi chu', 'ghi_chu'],
+  createdAt: ['ngay tao', 'ngay_tao'],
 };
 
-/** File xe AppSheet: có "Biển số" + "Thông tin khách hàng", không có "Tên khách hàng". */
-export function detectKind(headers: string[]): 'CUSTOMERS' | 'VEHICLES' | null {
+export type ImportKind = 'CUSTOMERS' | 'VEHICLES';
+
+/**
+ * File xe AppSheet: có "Biển số" + "Thông tin khách hàng" / "Thông tin hiển thị", không có "Tên khách hàng".
+ * Nhập từ trang Xe (expect = VEHICLES): chỉ cần cột biển số.
+ */
+export function detectKind(headers: string[], expect?: ImportKind): ImportKind | null {
   const c = mapHeaders(headers, CUSTOMER_COLUMNS);
   const v = mapHeaders(headers, VEHICLE_COLUMNS);
-  if (c.name !== undefined && c.phone !== undefined) return 'CUSTOMERS';
+  const isCustomers = c.name !== undefined && c.phone !== undefined;
+  if (expect === 'VEHICLES' && !isCustomers && v.plate !== undefined) return 'VEHICLES';
+  if (isCustomers) return 'CUSTOMERS';
   if (v.plate !== undefined && v.owner !== undefined) return 'VEHICLES';
   return null;
 }
@@ -183,14 +191,25 @@ export function looksLikeCompany(name: string): boolean {
   return COMPANY_PREFIX.some((p) => k.startsWith(p)) || k.includes(' tnhh') || k.includes('co phan');
 }
 
-/** "Anh Huy - 0918750686" → { name: "Anh Huy", phone: "0918750686" } */
-export function parseOwner(raw: string): { name: string; phone: string | null } {
-  const parts = (raw ?? '').split(' - ').map((s) => s.trim());
+/**
+ * "Anh Huy - 0918750686" → { name: "Anh Huy", phone: "0918750686" }
+ * "61K39611 - CN3 ANH MẠNH - 0916156xxx" (cột "Thông tin hiển thị") → bỏ biển số đầu, tách mã chi nhánh:
+ *   { name: "ANH MẠNH", phone: "0916156xxx", branchCode: "CN3" }
+ */
+export function parseOwner(raw: string): { name: string; phone: string | null; branchCode: string | null } {
+  let parts = (raw ?? '').split(' - ').map((s) => s.trim());
+  if (parts.length > 1 && classifyPlate(parts[0]!).kind !== 'text' && /\d{4}/.test(parts[0]!)) parts = parts.slice(1);
   const last = parts[parts.length - 1] ?? '';
   const phone = parts.length > 1 ? importPhone(last) : null;
-  const name = (phone ? parts.slice(0, -1) : parts).join(' - ').trim();
-  return { name, phone };
+  let name = (phone ? parts.slice(0, -1) : parts).join(' - ').trim();
+  const m = /^(CN\d{1,2})\s+(.+)$/i.exec(name);
+  const branchCode = m ? m[1]!.toUpperCase() : null;
+  if (m) name = m[2]!.trim();
+  return { name, phone, branchCode };
 }
+
+/** Khách lẻ / vãng lai trên AppSheet: xe không gán chủ */
+export const isWalkInName = (name: string) => /^khach (le|vang lai)\b/.test(searchKey(name));
 
 // ---------------------------------------------------------------- Kế hoạch nhập
 
@@ -441,6 +460,8 @@ export function analyzeVehicles(headers: string[], rows: string[][], existing: E
   const newVehicles: PlannedVehicle[] = [];
   const vehicleUpdates: VehicleUpdate[] = [];
   const seen = new Set<string>();
+  const missingBranches = new Set<string>();
+  const ownersTouched = new Set<string>();
 
   rows.forEach((row, i) => {
     const line = i + 2;
@@ -475,20 +496,25 @@ export function analyzeVehicles(headers: string[], rows: string[][], existing: E
     };
     const km = kmNum > 0 ? kmNum : null;
 
-    // Chủ xe
+    // Chủ xe: mỗi xe một chủ; một chủ (cùng SĐT) có thể nhiều xe
     const owner = parseOwner(cell(row, col.owner));
+    if (owner.name && !owner.phone && isWalkInName(owner.name)) owner.name = '';
     let ownerId: string | null = null;
-    if (owner.phone && existing.customersByPhone.has(owner.phone)) ownerId = existing.customersByPhone.get(owner.phone)!;
-    else if (owner.phone || owner.name) {
+    if (owner.phone && existing.customersByPhone.has(owner.phone)) {
+      ownerId = existing.customersByPhone.get(owner.phone)!;
+      if (!ownersTouched.has(ownerId)) summary.existingCustomers++;
+      ownersTouched.add(ownerId);
+    } else if (owner.phone || owner.name) {
       const ref = owner.phone ?? `dong-${line}`;
       let c = newCustomers.get(ref);
       if (!c) {
         c = {
           ref, id: randomUUID(), name: owner.name || 'Khách chưa có tên', phone: owner.phone, type: looksLikeCompany(owner.name) ? 'COMPANY' : 'PERSON',
-          email: null, address: null, taxCode: null, representative: null, note: null, source: 'KHAC', branchCode: null,
+          email: null, address: null, taxCode: null, representative: null, note: null, source: 'KHAC', branchCode: owner.branchCode,
           createdAt: parseDate(cell(row, col.createdAt)), openingDebt: 0,
         };
         newCustomers.set(ref, c);
+        if (owner.branchCode && !existing.branchCodes.has(owner.branchCode)) missingBranches.add(owner.branchCode);
         if (!owner.phone) {
           summary.customersWithoutPhone++;
           issues.push({ row: line, level: 'warning', message: `Chủ xe "${owner.name}" không có SĐT hợp lệ: tạo khách không SĐT` });
@@ -522,5 +548,5 @@ export function analyzeVehicles(headers: string[], rows: string[][], existing: E
 
   summary.newCustomers = newCustomers.size;
   summary.newVehicles = newVehicles.length;
-  return finish({ newCustomers: [...newCustomers.values()], newVehicles, vehicleUpdates, missingBranchCodes: [] }, summary, issues);
+  return finish({ newCustomers: [...newCustomers.values()], newVehicles, vehicleUpdates, missingBranchCodes: [...missingBranches].sort() }, summary, issues);
 }

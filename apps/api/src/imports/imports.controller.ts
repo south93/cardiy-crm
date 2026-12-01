@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -27,8 +27,9 @@ export class ImportsController {
   @RequirePermissions('data.import')
   @Post('preview')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 30 * 1024 * 1024, files: 1 } }))
-  preview(@CurrentAuth() auth: RequestAuth, @UploadedFile() file: Express.Multer.File, @Req() req: Request) {
-    return this.imports.preview(auth.access, file, clientIp(req));
+  preview(@CurrentAuth() auth: RequestAuth, @UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query('expect') expect?: string) {
+    // Trang Xe gửi expect=VEHICLES: chỉ nhận file xe
+    return this.imports.preview(auth.access, file, clientIp(req), expect === 'VEHICLES' || expect === 'CUSTOMERS' ? expect : undefined);
   }
 
   @RequirePermissions('data.import')
