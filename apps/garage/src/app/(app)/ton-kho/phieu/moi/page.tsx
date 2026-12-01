@@ -1,7 +1,7 @@
 'use client';
 
 import { Alert, Button, Card, CardTitle, Field, Input, Select, Spinner } from '@cardiy/ui';
-import { ChevronLeft, Trash2 } from 'lucide-react';
+import { ChevronLeft, CopyPlus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
@@ -10,15 +10,21 @@ import { RequirePermission } from '@/components/require-permission';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtMoney } from '@/lib/crm';
-import { DOC_TYPES, fmtMfg, fmtQty, type DocType, type ProductRow } from '@/lib/inventory';
+import { DOC_TYPES, fmtMfg, fmtQty, lotMfgHint, type DocType, type ProductRow } from '@/lib/inventory';
 import { moneyInput, parseMoney, parseQty } from '@/lib/orders';
 
 interface Line {
+  /** Khoá dòng: phiếu nhập cho một sản phẩm nhiều dòng (mỗi dòng một lô) */
+  key: string;
   product: ProductRow;
   qty: string;
   cost: string;
   lotNo?: string;
+  /** Lô date: lốp "2625" (tuần/năm DOT), hàng khác "15/06/2025" hoặc "06/2025" */
+  mfg?: string;
 }
+let seq = 0;
+const lineKey = () => `l${++seq}`;
 
 const cell = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-right outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100';
 
@@ -48,9 +54,14 @@ function NewDoc() {
 
   const add = (p: ProductRow) => {
     if (lines.some((l) => l.product.id === p.id)) return;
-    setLines([...lines, { product: p, qty: type === 'DIEU_CHINH' ? String(p.stock ?? 0) : '1', cost: moneyInput(p.costPrice ?? 0) }]);
+    setLines([...lines, { key: lineKey(), product: p, qty: type === 'DIEU_CHINH' ? String(p.stock ?? 0) : '1', cost: moneyInput(p.costPrice ?? 0) }]);
   };
-  const set = (id: string, patch: Partial<Line>) => setLines(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)));
+  const set = (key: string, patch: Partial<Line>) => setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  /** Phiếu nhập: thêm một lô khác của cùng sản phẩm ngay dưới dòng đang có */
+  const addLot = (l: Line) => {
+    const i = lines.findIndex((x) => x.key === l.key);
+    setLines([...lines.slice(0, i + 1), { key: lineKey(), product: l.product, qty: '1', cost: l.cost }, ...lines.slice(i + 1)]);
+  };
   const total = lines.reduce((s, l) => s + Math.round((parseQty(l.qty) ?? 0) * parseMoney(l.cost)), 0);
 
   const submit = async (e: FormEvent) => {
@@ -69,7 +80,13 @@ function NewDoc() {
           lines: lines.map((l) =>
             type === 'DIEU_CHINH'
               ? { productId: l.product.id, countedQty: l.qty.replace(',', '.') }
-              : { productId: l.product.id, quantity: l.qty.replace(',', '.'), ...(type === 'NHAP' ? { unitCost: parseMoney(l.cost), ...(l.product.trackLots && l.lotNo?.trim() ? { lotNo: l.lotNo.trim() } : {}) } : {}) },
+              : {
+                  productId: l.product.id,
+                  quantity: l.qty.replace(',', '.'),
+                  ...(type === 'NHAP'
+                    ? { unitCost: parseMoney(l.cost), ...(l.lotNo?.trim() ? { lotNo: l.lotNo.trim() } : {}), ...(l.mfg?.trim() ? { mfg: l.mfg.trim() } : {}) }
+                    : {}),
+                },
           ),
         },
       });
@@ -159,24 +176,43 @@ function NewDoc() {
               </tr>
             </thead>
             <tbody>
-              {lines.map((l) => {
+              {lines.map((l, idx) => {
                 const q = parseQty(l.qty);
+                const sameBefore = lines.slice(0, idx).filter((x) => x.product.id === l.product.id).length;
+                const lotLabel = sameBefore ? ` (lô ${sameBefore + 1})` : '';
                 const diff = type === 'DIEU_CHINH' ? Number(l.qty.replace(',', '.') || 0) - (l.product.stock ?? 0) : 0;
                 return (
-                  <tr key={l.product.id} className="border-t border-slate-50" data-testid="doc-line">
+                  <tr key={l.key} className="border-t border-slate-50" data-testid="doc-line">
                     <td className="py-1.5 pr-2 font-mono text-xs">{l.product.code}</td>
                     <td className="py-1.5 pr-2">
                       <div className="font-medium">{l.product.name}</div>
                       {fmtMfg(l.product.mfgMonth, l.product.mfgYear) && <div className="text-xs text-slate-500">SX {fmtMfg(l.product.mfgMonth, l.product.mfgYear)}</div>}
-                      {type === 'NHAP' && l.product.trackLots && (
-                        <input
-                          aria-label={`Số lô ${l.product.name}`}
-                          placeholder="Số lô / hạn dùng"
-                          maxLength={40}
-                          className="mt-1 h-8 w-full max-w-[200px] rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
-                          value={l.lotNo ?? ''}
-                          onChange={(e) => set(l.product.id, { lotNo: e.target.value })}
-                        />
+                      {type === 'NHAP' && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          {/* Số lô: hàng quản lý lô, hoặc khi đã ghi lô date (sản phẩm sẽ chuyển sang quản lý lô) */}
+                          {(l.product.trackLots || !!l.mfg?.trim()) && (
+                            <input
+                              aria-label={`Số lô ${l.product.name}${lotLabel}`}
+                              placeholder={l.product.tire ? 'Số lô (mặc định = DOT)' : 'Số lô'}
+                              maxLength={40}
+                              className="h-8 w-32 rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
+                              value={l.lotNo ?? ''}
+                              onChange={(e) => set(l.key, { lotNo: e.target.value })}
+                            />
+                          )}
+                          <input
+                            aria-label={`Lô date ${l.product.name}${lotLabel}`}
+                            placeholder={lotMfgHint(l.product.tire)}
+                            title={lotMfgHint(l.product.tire)}
+                            maxLength={20}
+                            className="h-8 w-56 rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
+                            value={l.mfg ?? ''}
+                            onChange={(e) => set(l.key, { mfg: e.target.value })}
+                          />
+                          <button type="button" onClick={() => addLot(l)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-brand-600 hover:bg-brand-50" aria-label={`Thêm lô khác ${l.product.name}`}>
+                            <CopyPlus className="h-3.5 w-3.5" /> Lô khác
+                          </button>
+                        </div>
                       )}
                     </td>
                     <td className="py-1.5 pr-2 text-slate-600">{l.product.category?.name ?? '—'}</td>
@@ -184,17 +220,17 @@ function NewDoc() {
                       {fmtQty(l.product.stock)} {l.product.unit}
                     </td>
                     <td className="py-1.5 pl-2">
-                      <input aria-label={`Số lượng ${l.product.name}`} inputMode="decimal" className={`${cell} ${q === null && !(type === 'DIEU_CHINH' && l.qty.trim() === '0') ? 'border-rose-400' : ''}`} value={l.qty} onChange={(e) => set(l.product.id, { qty: e.target.value })} />
+                      <input aria-label={`Số lượng ${l.product.name}${lotLabel}`} inputMode="decimal" className={`${cell} ${q === null && !(type === 'DIEU_CHINH' && l.qty.trim() === '0') ? 'border-rose-400' : ''}`} value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
                     </td>
                     {type === 'NHAP' && (
                       <td className="py-1.5 pl-2">
-                        <input aria-label={`Giá nhập ${l.product.name}`} inputMode="numeric" className={cell} value={l.cost} onChange={(e) => set(l.product.id, { cost: moneyInput(parseMoney(e.target.value)) })} />
+                        <input aria-label={`Giá nhập ${l.product.name}${lotLabel}`} inputMode="numeric" className={cell} value={l.cost} onChange={(e) => set(l.key, { cost: moneyInput(parseMoney(e.target.value)) })} />
                       </td>
                     )}
                     {type === 'NHAP' && <td className="py-1.5 text-right tabular-nums">{fmtMoney(Math.round((q ?? 0) * parseMoney(l.cost)))}</td>}
                     {type === 'DIEU_CHINH' && <td className={`py-1.5 text-right font-medium tabular-nums ${diff < 0 ? 'text-rose-600' : diff > 0 ? 'text-mint-700' : 'text-slate-400'}`}>{diff > 0 ? '+' : ''}{fmtQty(diff)}</td>}
                     <td className="py-1.5 pl-1">
-                      <button type="button" aria-label={`Bỏ ${l.product.name}`} onClick={() => setLines(lines.filter((x) => x.product.id !== l.product.id))} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                      <button type="button" aria-label={`Bỏ ${l.product.name}${lotLabel}`} onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </td>
@@ -215,6 +251,12 @@ function NewDoc() {
           <div className="text-right text-base font-semibold">
             Tổng tiền nhập: <span data-testid="doc-total">{fmtMoney(total)}</span>
           </div>
+        )}
+        {type === 'NHAP' && lines.length > 0 && (
+          <p className="text-xs text-slate-500">
+            Lô date: lốp ghi <b>tuần/năm theo mã DOT</b> (VD 2625 = tuần 26 năm 2025); hàng khác ghi <b>ngày/tháng/năm</b> hoặc <b>tháng/năm</b>. Ghi lô date thì sản phẩm chuyển
+            sang quản lý theo lô (xuất lô cũ trước).
+          </p>
         )}
         {type === 'DIEU_CHINH' && <p className="text-xs text-slate-500">Nhập số đếm thực tế; hệ thống ghi phần chênh lệch so với sổ. Dòng khớp sổ sẽ bỏ qua.</p>}
       </Card>

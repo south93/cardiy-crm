@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { CurrentAuth, RequirePermissions } from '../common/auth.decorators';
@@ -60,7 +61,16 @@ const docSchema = z.object({
   supplierId: z.string().uuid().optional().nullable(),
   refNo: text(50),
   note: text(1000),
-  lines: z.array(z.object({ productId: z.string().uuid(), quantity: qty.optional(), unitCost: money.optional(), countedQty: qty.optional(), lotNo: z.string().trim().max(40).nullable().optional() })).min(1, 'Phiếu chưa có dòng hàng nào').max(300),
+  lines: z.array(z.object({ productId: z.string().uuid(), quantity: qty.optional(), unitCost: money.optional(), countedQty: qty.optional(), lotNo: z.string().trim().max(40).nullable().optional(), mfg: z.string().trim().max(20).nullable().optional() })).min(1, 'Phiếu chưa có dòng hàng nào').max(300),
+});
+const lotList = z.object({
+  branchId: z.string().uuid(),
+  q: z.string().trim().max(100).optional(),
+  categoryId: z.string().uuid().optional(),
+  /** Chỉ lô có lô date cũ hơn N tháng */
+  olderThanMonths: z.coerce.number().int().min(1).max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 const docList = z.object({
   type: z.enum(['NHAP', 'CHUYEN', 'DIEU_CHINH']).optional(),
@@ -147,6 +157,22 @@ export class InventoryController {
   @Patch('suppliers/:id')
   updateSupplier(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(supplierSchema)) dto: z.infer<typeof supplierSchema>, @Req() req: Request) {
     return this.inv.saveSupplier(auth.access, id, dto, clientIp(req));
+  }
+
+  // Nhập tồn kho từ file: xem trước (CSV / Excel); xác nhận = tạo phiếu nhập kho
+  @RequirePermissions('inventory.manage')
+  @Post('stock-documents/import-preview')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024, files: 1 } }))
+  importPreview(@CurrentAuth() auth: RequestAuth, @UploadedFile() file: Express.Multer.File, @Query('branchId') branchId?: string) {
+    return this.inv.importPreview(auth.access, file, branchId && /^[0-9a-f-]{36}$/i.test(branchId) ? branchId : null);
+  }
+
+  // Tồn theo lô: số lô / DOT, lô date (lô cũ trước)
+  @RequirePermissions('inventory.view')
+  @Get('stock-lots')
+  lots(@CurrentAuth() auth: RequestAuth, @Query(new ZodPipe(lotList)) q: z.infer<typeof lotList>) {
+    return this.inv.lots(auth.access, q);
   }
 
   // Phiếu kho (quyền chi tiết theo loại phiếu kiểm tra trong service)

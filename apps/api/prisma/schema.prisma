@@ -2865,11 +2865,16 @@ model StockLot {
   /// NHAP_HANG | CHUYEN_DEN | DIEU_CHINH | DAU_KY
   source     String
   createdAt  DateTime @default(now()) @map("created_at")
+  /// Lô date (ngày sản xuất). Lốp: thứ Hai của tuần DOT; hàng khác: ngày hoặc ngày 1 của tháng
+  mfgDate      DateTime? @map("mfg_date") @db.Date
+  /// Độ chính xác của lô date: WEEK (lốp, mã DOT) | MONTH | DAY
+  mfgPrecision String?   @map("mfg_precision")
 
   moves StockLotMove[]
 
   @@index([productId, branchId, receivedAt])
   @@index([tenantId])
+  @@index([branchId, mfgDate])
   @@map("stock_lots")
 }
 

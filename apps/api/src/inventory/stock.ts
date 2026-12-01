@@ -16,6 +16,9 @@ export interface MovementInput {
   actorId?: string | null;
   /** Sản phẩm quản lý lô, hàng vào kho: số lô / DOT của lô mới */
   lotNo?: string | null;
+  /** Lô date (ngày sản xuất) của lô mới và độ chính xác (WEEK = tuần DOT của lốp, MONTH, DAY) */
+  mfgDate?: Date | null;
+  mfgPrecision?: string | null;
   /** Ngày vào kho của lô mới (mặc định bây giờ) */
   receivedAt?: Date | null;
   /** Nguồn lô mới; mặc định theo loại phiếu */
@@ -30,6 +33,8 @@ export interface MovedLot {
   qty: number;
   unitCost: number;
   receivedAt: Date;
+  mfgDate?: Date | null;
+  mfgPrecision?: string | null;
 }
 
 /**
@@ -53,11 +58,11 @@ export async function applyMovementWithCost(tx: Tx, m: MovementInput): Promise<{
   // Hàng ra: tính giá vốn (theo lô nếu có) trước khi ghi sổ để lưu kèm dòng sổ
   let outCost: number | null = null;
   let takes: { lotId: string; qty: number; unitCost: number }[] = [];
-  let lotRows: { id: string; lot_no: string | null; received_at: Date }[] = [];
+  let lotRows: { id: string; lot_no: string | null; received_at: Date; mfg_date: Date | null; mfg_precision: string | null }[] = [];
   if (qty < 0) {
     if (product.trackLots) {
-      lotRows = await tx.$queryRaw<{ id: string; lot_no: string | null; qty_left: Prisma.Decimal; unit_cost: bigint; received_at: Date }[]>`
-        SELECT id, lot_no, qty_left, unit_cost, received_at FROM stock_lots
+      lotRows = await tx.$queryRaw<{ id: string; lot_no: string | null; qty_left: Prisma.Decimal; unit_cost: bigint; received_at: Date; mfg_date: Date | null; mfg_precision: string | null }[]>`
+        SELECT id, lot_no, qty_left, unit_cost, received_at, mfg_date, mfg_precision FROM stock_lots
         WHERE product_id = ${m.productId}::uuid AND branch_id = ${m.branchId}::uuid AND qty_left > 0
         ORDER BY received_at, created_at
         FOR UPDATE`;
@@ -96,16 +101,25 @@ export async function applyMovementWithCost(tx: Tx, m: MovementInput): Promise<{
       await tx.stockLot.update({ where: { id: t.lotId }, data: { qtyLeft: { decrement: t.qty } } });
       await tx.stockLotMove.create({ data: { lotId: t.lotId, movementId: mv.id, quantity: -t.qty, unitCost: BigInt(t.unitCost) } });
       const l = lotRows.find((x) => x.id === t.lotId)!;
-      used.push({ lotId: t.lotId, lotNo: l.lot_no, qty: t.qty, unitCost: t.unitCost, receivedAt: l.received_at });
+      used.push({ lotId: t.lotId, lotNo: l.lot_no, qty: t.qty, unitCost: t.unitCost, receivedAt: l.received_at, mfgDate: l.mfg_date, mfgPrecision: l.mfg_precision });
     }
     return { balance, unitCost: outCost ?? productCost, lots: used };
   }
 
   // Hàng vào: chuyển kho đến thì tạo lại đúng các lô đã xuất; còn lại tạo 1 lô mới
   const source = m.lotSource ?? (m.kind === 'NHAP_HANG' ? 'NHAP_HANG' : m.kind === 'CHUYEN_DEN' ? 'CHUYEN_DEN' : 'DIEU_CHINH');
-  const incoming: { lotNo: string | null; qty: number; unitCost: number; receivedAt: Date }[] = m.inLots?.length
-    ? m.inLots.map((l) => ({ lotNo: l.lotNo, qty: l.qty, unitCost: l.unitCost, receivedAt: l.receivedAt }))
-    : [{ lotNo: m.lotNo?.trim() || null, qty, unitCost: unitCost != null ? Number(unitCost) : productCost, receivedAt: m.receivedAt ?? new Date() }];
+  const incoming: { lotNo: string | null; qty: number; unitCost: number; receivedAt: Date; mfgDate?: Date | null; mfgPrecision?: string | null }[] = m.inLots?.length
+    ? m.inLots.map((l) => ({ lotNo: l.lotNo, qty: l.qty, unitCost: l.unitCost, receivedAt: l.receivedAt, mfgDate: l.mfgDate ?? null, mfgPrecision: l.mfgPrecision ?? null }))
+    : [
+        {
+          lotNo: m.lotNo?.trim() || null,
+          qty,
+          unitCost: unitCost != null ? Number(unitCost) : productCost,
+          receivedAt: m.receivedAt ?? new Date(),
+          mfgDate: m.mfgDate ?? null,
+          mfgPrecision: m.mfgDate ? (m.mfgPrecision ?? 'DAY') : null,
+        },
+      ];
   // Phần chuyển đến không có lô gốc (chi nhánh đi đang tồn âm) thành 1 lô theo giá vốn sản phẩm
   const covered = incoming.reduce((s, l) => s + l.qty, 0);
   if (m.inLots?.length && covered < qty) incoming.push({ lotNo: null, qty: Math.round((qty - covered) * 100) / 100, unitCost: productCost, receivedAt: new Date() });
@@ -113,10 +127,22 @@ export async function applyMovementWithCost(tx: Tx, m: MovementInput): Promise<{
   for (const l of incoming) {
     if (l.qty <= 0) continue;
     const lot = await tx.stockLot.create({
-      data: { tenantId: m.tenantId, branchId: m.branchId, productId: m.productId, lotNo: l.lotNo, unitCost: BigInt(l.unitCost), qtyIn: l.qty, qtyLeft: l.qty, receivedAt: l.receivedAt, source },
+      data: {
+        tenantId: m.tenantId,
+        branchId: m.branchId,
+        productId: m.productId,
+        lotNo: l.lotNo,
+        unitCost: BigInt(l.unitCost),
+        qtyIn: l.qty,
+        qtyLeft: l.qty,
+        receivedAt: l.receivedAt,
+        mfgDate: l.mfgDate ?? null,
+        mfgPrecision: l.mfgPrecision ?? null,
+        source,
+      },
     });
     await tx.stockLotMove.create({ data: { lotId: lot.id, movementId: mv.id, quantity: l.qty, unitCost: BigInt(l.unitCost) } });
-    created.push({ lotId: lot.id, lotNo: l.lotNo, qty: l.qty, unitCost: l.unitCost, receivedAt: l.receivedAt });
+    created.push({ lotId: lot.id, lotNo: l.lotNo, qty: l.qty, unitCost: l.unitCost, receivedAt: l.receivedAt, mfgDate: l.mfgDate ?? null, mfgPrecision: l.mfgPrecision ?? null });
   }
   return { balance, unitCost: unitCost != null ? Number(unitCost) : productCost, lots: created };
 }
@@ -149,3 +175,24 @@ export const DEFAULT_CATEGORIES: [string, string[]][] = [
 
 /** Hãng xe hay gặp (gợi ý khi gắn sản phẩm theo hãng; vẫn gõ được hãng khác) */
 export const COMMON_MAKES = ['Toyota', 'Hyundai', 'Kia', 'Mazda', 'Ford', 'Honda', 'Mitsubishi', 'VinFast', 'Nissan', 'Suzuki', 'Chevrolet', 'Isuzu', 'Peugeot', 'Mercedes-Benz', 'BMW', 'Lexus', 'Audi', 'Volkswagen', 'Subaru', 'MG'];
+
+/**
+ * Bật quản lý lô cho sản phẩm (khi nhập hàng có số lô / lô date).
+ * Tồn đang có ở từng chi nhánh (chưa thuộc lô nào) thành một "lô đầu kỳ" không số, vào kho trước,
+ * để hàng cũ vẫn được xuất trước theo FIFO và giá vốn không đổi.
+ */
+export async function enableLots(tx: Tx, tenantId: string, productId: string) {
+  const p = await tx.product.findUniqueOrThrow({ where: { id: productId }, select: { trackLots: true, costPrice: true } });
+  if (p.trackLots) return false;
+  await tx.product.update({ where: { id: productId }, data: { trackLots: true } });
+  const levels = await tx.stockLevel.findMany({ where: { productId, quantity: { gt: 0 } } });
+  const opening = new Date(Date.now() - 1000);
+  for (const lv of levels) {
+    const has = await tx.stockLot.count({ where: { productId, branchId: lv.branchId, qtyLeft: { gt: 0 } } });
+    if (has) continue;
+    await tx.stockLot.create({
+      data: { tenantId, branchId: lv.branchId, productId, lotNo: null, unitCost: p.costPrice, qtyIn: lv.quantity, qtyLeft: lv.quantity, receivedAt: opening, source: 'DAU_KY' },
+    });
+  }
+  return true;
+}

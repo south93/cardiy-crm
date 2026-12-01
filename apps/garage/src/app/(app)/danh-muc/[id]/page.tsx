@@ -11,7 +11,7 @@ import { RequirePermission } from '@/components/require-permission';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtDate, fmtMoney } from '@/lib/crm';
-import { fmtMfg, fmtQty, MOVE_KINDS, type Category } from '@/lib/inventory';
+import { fmtLotMfg, fmtMfg, fmtQty, MOVE_KINDS, type Category } from '@/lib/inventory';
 import { fmtDateTime, moneyInput, type ItemKind } from '@/lib/orders';
 
 interface Product {
@@ -35,7 +35,7 @@ interface Product {
   active: boolean;
   trackLots: boolean;
   images: { fileId: string; url: string }[];
-  lots: { id: string; branchId: string; lotNo: string | null; qtyIn: number; qtyLeft: number; unitCost: number | null; receivedAt: string; source: string }[];
+  lots: { id: string; branchId: string; lotNo: string | null; qtyIn: number; qtyLeft: number; unitCost: number | null; receivedAt: string; mfgDate: string | null; mfgPrecision: string | null; source: string }[];
   stock: { branch: { id: string; code: string; name: string }; quantity: number }[];
   movements: { id: string; kind: string; branchId: string; quantity: number; balance: number; unitCost: number | null; document: { id: string; code: string } | null; order: { id: string; code: string } | null; note: string | null; at: string }[];
 }
@@ -184,9 +184,12 @@ function ProductDetail() {
                     {p.lots.map((l) => (
                       <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2">
                         <div className="min-w-0">
-                          <div className="font-medium">{l.lotNo || 'Không số lô'}</div>
+                          <div className="font-medium">
+                            {l.lotNo || (l.source === 'DAU_KY' ? 'Tồn đầu kỳ' : 'Không số lô')}
+                            {l.mfgDate && <span className="ml-2 text-xs font-normal text-slate-600" data-testid="lot-mfg">Lô date {fmtLotMfg(l.mfgDate, l.mfgPrecision)}</span>}
+                          </div>
                           <div className="text-xs text-slate-500">
-                            {branchName(l.branchId)} · {fmtDate(l.receivedAt)}
+                            {branchName(l.branchId)} · Nhập {fmtDate(l.receivedAt)}
                             {l.unitCost !== null && ` · ${fmtMoney(l.unitCost)}`}
                           </div>
                         </div>

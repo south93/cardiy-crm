@@ -1,11 +1,12 @@
 'use client';
 
 import { Badge, Button, Card, Checkbox, Input, Select, Spinner, Tabs } from '@cardiy/ui';
-import { ArrowLeftRight, ClipboardCheck, PackagePlus, Search } from 'lucide-react';
+import { ArrowLeftRight, ClipboardCheck, FileUp, PackagePlus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { ExportButton } from '@/components/export-button';
+import { StockLots } from '@/components/stock-lots';
 import { Pager } from '@/components/pager';
 import { RequirePermission } from '@/components/require-permission';
 import { api } from '@/lib/api';
@@ -287,7 +288,12 @@ function Stock() {
   const params = useSearchParams();
   const current = useCurrentBranch();
   const [branchId, setBranchId] = useState('');
-  const [tab, setTab] = useState<'ton' | 'phieu'>(params.get('tab') === 'phieu' ? 'phieu' : 'ton');
+  const initial = params.get('tab');
+  const [tab, setTab] = useState<'ton' | 'lo' | 'phieu'>(initial === 'phieu' ? 'phieu' : initial === 'lo' ? 'lo' : 'ton');
+  const [cats, setCats] = useState<Category[]>([]);
+  useEffect(() => {
+    api<Category[]>('/product-categories').then(setCats, () => setCats([]));
+  }, []);
   useEffect(() => {
     if (current && !branchId) setBranchId(current);
   }, [current, branchId]);
@@ -298,6 +304,7 @@ function Stock() {
         <Tabs
           tabs={[
             { value: 'ton' as const, label: 'Tồn kho' },
+            { value: 'lo' as const, label: 'Theo lô (lô date)' },
             { value: 'phieu' as const, label: 'Phiếu kho' },
           ]}
           value={tab}
@@ -321,6 +328,12 @@ function Stock() {
                 Nhập hàng
               </Button>
             </Link>
+            <Link href={`/ton-kho/nhap?cn=${branchId}`} data-testid="stock-import-link">
+              <Button variant="outline">
+                <FileUp className="h-4 w-4" />
+                Nhập từ file
+              </Button>
+            </Link>
             {(me?.branches.length ?? 0) > 1 && (
               <Link href={`/ton-kho/phieu/moi?loai=CHUYEN&cn=${branchId}`}>
                 <Button variant="outline">
@@ -340,7 +353,7 @@ function Stock() {
           </Link>
         )}
       </div>
-      {tab === 'ton' ? <StockList branchId={branchId} /> : <DocList branchId={branchId} />}
+      {tab === 'ton' ? <StockList branchId={branchId} /> : tab === 'lo' ? <StockLots branchId={branchId} categories={cats} /> : <DocList branchId={branchId} />}
     </div>
   );
 }
