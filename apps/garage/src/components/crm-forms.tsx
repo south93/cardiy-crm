@@ -128,7 +128,7 @@ export function VehicleFields({ value, onChange, showKm = true }: { value: Vehic
         <Field label="Hãng xe">{(id) => <Input id={id} name="make" value={value.make} onChange={set('make')} placeholder="Toyota" />}</Field>
         <Field label="Dòng xe">{(id) => <Input id={id} name="model" value={value.model} onChange={set('model')} placeholder="Vios" />}</Field>
         <Field label="Đời xe (năm)">{(id) => <Input id={id} name="year" inputMode="numeric" value={value.year} onChange={set('year')} />}</Field>
-        <Field label="Màu xe">{(id) => <Input id={id} name="color" value={value.color} onChange={set('color')} />}</Field>
+        <Field label="Màu xe">{(id) => <Input id={id} name="color" value={value.color} onChange={set('color')} placeholder="Trắng" />}</Field>
         {showKm && <Field label="Số km hiện tại">{(id) => <Input id={id} name="odometerKm" inputMode="numeric" value={value.odometerKm} onChange={set('odometerKm')} />}</Field>}
         <Field label="Số VIN" hint="17 ký tự" className="sm:col-span-2">{(id) => <Input id={id} name="vin" value={value.vin} onChange={set('vin')} className="uppercase" />}</Field>
         <Field label="Size lốp">{(id) => <Input id={id} name="tireSize" value={value.tireSize} onChange={set('tireSize')} placeholder="185/60R15" />}</Field>
