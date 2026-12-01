@@ -110,7 +110,7 @@ function Board() {
             <Spinner className="h-6 w-6 text-brand-600" />
           </div>
         ) : (
-          <table className="w-full text-sm" data-testid="maintenance-table">
+          <table className="m-cards w-full text-sm" data-testid="maintenance-table">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
                 <th className="px-4 py-2.5 font-medium">Xe · chủ xe</th>
@@ -137,21 +137,21 @@ function Board() {
                       </div>
                     )}
                   </td>
-                  <td className="px-3 py-3 font-medium">{r.itemName}</td>
-                  <td className="whitespace-nowrap px-3 py-3">
+                  <td data-label="Hạng mục" className="px-3 py-3 font-medium">{r.itemName}</td>
+                  <td data-label="Lắp / thay" className="whitespace-nowrap px-3 py-3">
                     <div>{day(r.installedAt)}</div>
                     <div className="text-xs text-slate-500">{fmtKm(r.installedKm)}</div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums" data-testid="maintenance-km-driven">
+                  <td data-label="Đã chạy" className="whitespace-nowrap px-3 py-3 text-right tabular-nums" data-testid="maintenance-km-driven">
                     {fmtKm(r.kmDriven)}
                     <div className="text-xs text-slate-500">ODO {fmtKm(r.currentKm)}</div>
                   </td>
-                  <td className="px-3 py-3 text-xs">{interval(r.intervalKm, r.intervalMonths)}</td>
-                  <td className="whitespace-nowrap px-3 py-3">
+                  <td data-label="Định mức" className="px-3 py-3 text-xs">{interval(r.intervalKm, r.intervalMonths)}</td>
+                  <td data-label="Hạn kế tiếp" className="whitespace-nowrap px-3 py-3">
                     {r.nextDueKm !== null && <div className="tabular-nums">{fmtKm(r.nextDueKm)}</div>}
                     {r.nextDueDate && <div className="text-xs text-slate-500">{day(r.nextDueDate)}</div>}
                   </td>
-                  <td className="px-3 py-3">
+                  <td data-label="Tình trạng" className="px-3 py-3">
                     <Badge tone={MAINT_STATE[r.alertState].tone}>{MAINT_STATE[r.alertState].label}</Badge>
                     <div className="mt-1 max-w-[16rem] text-xs text-slate-600">{r.reasonText}</div>
                   </td>

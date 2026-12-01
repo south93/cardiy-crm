@@ -295,7 +295,7 @@ export function SellerStats() {
                 ]}
               />
             </div>
-            <table className="w-full text-sm" data-testid="offer-stats-table">
+            <table className="m-cards w-full text-sm" data-testid="offer-stats-table">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                   <th className="px-5 py-3 font-semibold">Sản phẩm / dịch vụ</th>
@@ -318,14 +318,14 @@ export function SellerStats() {
                           {o.code} · {o.kind === 'PRODUCT' ? 'Sản phẩm' : 'Dịch vụ'}
                         </div>
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Trạng thái" className="px-3 py-3">
                         <Badge tone={st.tone}>{st.label}</Badge>
                       </td>
-                      <td className="px-3 py-3 text-right tabular-nums">{o.views.toLocaleString('vi-VN')}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{o.requests}</td>
-                      <td className="px-3 py-3 text-right tabular-nums font-medium text-emerald-700">{o.completed}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{pctText(o.closeRate)}</td>
-                      <td className="px-5 py-3 text-right tabular-nums font-medium">{o.revenue ? fmtMoney(o.revenue) : '—'}</td>
+                      <td data-label="Lượt xem" className="px-3 py-3 text-right tabular-nums">{o.views.toLocaleString('vi-VN')}</td>
+                      <td data-label="Yêu cầu" className="px-3 py-3 text-right tabular-nums">{o.requests}</td>
+                      <td data-label="Hoàn tất" className="px-3 py-3 text-right tabular-nums font-medium text-emerald-700">{o.completed}</td>
+                      <td data-label="Tỉ lệ chốt" className="px-3 py-3 text-right tabular-nums">{pctText(o.closeRate)}</td>
+                      <td data-label="Giá trị chốt" className="px-5 py-3 text-right tabular-nums font-medium">{o.revenue ? fmtMoney(o.revenue) : '—'}</td>
                     </tr>
                   );
                 })}

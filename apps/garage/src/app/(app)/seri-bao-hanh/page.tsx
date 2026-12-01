@@ -338,7 +338,7 @@ function SerialWarrantyScreen() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-testid="serial-table">
+              <table className="m-cards w-full text-sm" data-testid="serial-table">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="px-4 py-3 font-semibold">Số Sê-ri</th>
@@ -362,14 +362,14 @@ function SerialWarrantyScreen() {
                         </button>
                         {s.dotOrMfg && <div className="font-mono text-xs text-slate-400">{s.dotOrMfg}</div>}
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Sản phẩm" className="px-3 py-3">
                         <div className="font-medium text-slate-800">{s.productName}</div>
                         <div className="text-xs text-slate-500">
                           {s.kindLabel}
                           {s.brand && ` · ${s.brand}`}
                         </div>
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Xe đang dùng & Vị trí" className="px-3 py-3">
                         {s.vehicle ? (
                           <div>
                             <Link href={`/xe/${s.vehicle.id}`} className="font-mono font-semibold text-brand-600 hover:underline">
@@ -382,11 +382,11 @@ function SerialWarrantyScreen() {
                           <span className="text-xs text-slate-400">— Chưa gắn xe —</span>
                         )}
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Bảo hành" className="px-3 py-3">
                         <Badge tone={WARRANTY_STATE_UI[s.warrantyState].tone}>{WARRANTY_STATE_UI[s.warrantyState].label}</Badge>
                         <div className="mt-0.5 max-w-xs text-xs text-slate-500">{s.warrantySummary}</div>
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Trạng thái" className="px-3 py-3">
                         <Badge tone={SERIAL_STATUS_UI[s.status].tone}>{s.statusLabel}</Badge>
                       </td>
                       <td className="px-4 py-3 text-right">

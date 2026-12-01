@@ -313,7 +313,7 @@ export default function StaffPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-testid="staff-table">
+              <table className="m-cards w-full text-sm" data-testid="staff-table">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="px-5 py-3 font-semibold">Nhân viên</th>
@@ -343,7 +343,7 @@ export default function StaffPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Vai trò" className="px-3 py-3">
                         <div className="flex flex-wrap gap-1">
                           {[...new Set(s.roles.map((r) => r.name))].map((n) => (
                             <Badge key={n} tone="brand">
@@ -352,8 +352,8 @@ export default function StaffPage() {
                           ))}
                         </div>
                       </td>
-                      <td className="px-3 py-3 text-slate-600">{[...new Set(s.roles.map((r) => r.branchName ?? 'Mọi chi nhánh'))].join(', ')}</td>
-                      <td className="px-3 py-3">
+                      <td data-label="Chi nhánh" className="px-3 py-3 text-slate-600">{[...new Set(s.roles.map((r) => r.branchName ?? 'Mọi chi nhánh'))].join(', ')}</td>
+                      <td data-label="Trạng thái" className="px-3 py-3">
                         <div className="flex flex-wrap gap-1">
                           {s.departure ? (
                             <Badge tone="slate">
@@ -374,7 +374,7 @@ export default function StaffPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-3 py-3 text-slate-500">{s.lastLoginAt ? new Date(s.lastLoginAt).toLocaleString('vi-VN') : 'Chưa đăng nhập'}</td>
+                      <td data-label="Đăng nhập gần nhất" className="px-3 py-3 text-slate-500">{s.lastLoginAt ? new Date(s.lastLoginAt).toLocaleString('vi-VN') : 'Chưa đăng nhập'}</td>
                       <td className="px-5 py-3">
                         {s.canManage && can('staff.manage') && s.departure && (
                           <div className="flex justify-end">

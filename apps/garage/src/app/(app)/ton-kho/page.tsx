@@ -115,7 +115,7 @@ function StockList({ branchId }: { branchId: string }) {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-testid="stock-table">
+              <table className="m-cards w-full text-sm" data-testid="stock-table">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="px-5 py-3 font-semibold">Mã hàng</th>
@@ -131,14 +131,14 @@ function StockList({ branchId }: { branchId: string }) {
                     const warn = (p.stock ?? 0) < 0 || (p.minStock !== null && (p.stock ?? 0) <= p.minStock);
                     return (
                       <tr key={p.id} onClick={() => router.push(`/danh-muc/${p.id}`)} className="cursor-pointer border-b border-slate-50 last:border-0 hover:bg-white/70" data-testid="stock-row">
-                        <td className="whitespace-nowrap px-5 py-3 font-mono text-xs">{p.code}</td>
-                        <td className="px-3 py-3">
+                        <td data-label="Mã hàng" className="whitespace-nowrap px-5 py-3 font-mono text-xs">{p.code}</td>
+                        <td data-label="Tên hàng" className="m-full px-3 py-3">
                           <div className="font-medium">{p.name}</div>
                           {fmtMfg(p.mfgMonth, p.mfgYear) && <div className="text-xs text-slate-500">SX {fmtMfg(p.mfgMonth, p.mfgYear)}</div>}
                         </td>
-                        <td className="px-3 py-3 text-slate-600">{p.category?.name ?? '—'}</td>
-                        <td className="px-3 py-3 text-right text-slate-500">{p.minStock === null ? '—' : fmtQty(p.minStock)}</td>
-                        <td className={`px-3 py-3 text-right font-semibold tabular-nums ${warn ? 'text-rose-600' : ''}`}>
+                        <td data-label="Nhóm hàng" className="px-3 py-3 text-slate-600">{p.category?.name ?? '—'}</td>
+                        <td data-label="Tồn tối thiểu" className="px-3 py-3 text-right text-slate-500">{p.minStock === null ? '—' : fmtQty(p.minStock)}</td>
+                        <td data-label="Tồn" className={`px-3 py-3 text-right font-semibold tabular-nums ${warn ? 'text-rose-600' : ''}`}>
                           {fmtQty(p.stock)} {p.unit}
                           {warn && (
                             <div>
@@ -146,7 +146,7 @@ function StockList({ branchId }: { branchId: string }) {
                             </div>
                           )}
                         </td>
-                        <td className="px-5 py-3 text-right tabular-nums text-slate-600">{p.costPrice === null ? '—' : fmtMoney(Math.round(Math.max(0, p.stock ?? 0) * p.costPrice))}</td>
+                        <td data-label="Giá trị (giá vốn)" className="px-5 py-3 text-right tabular-nums text-slate-600">{p.costPrice === null ? '—' : fmtMoney(Math.round(Math.max(0, p.stock ?? 0) * p.costPrice))}</td>
                       </tr>
                     );
                   })}

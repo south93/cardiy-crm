@@ -126,7 +126,7 @@ function CustomersList() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-testid="customer-table">
+              <table className="m-cards w-full text-sm" data-testid="customer-table">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="px-5 py-3 font-semibold">Khách hàng</th>
@@ -154,7 +154,7 @@ function CustomersList() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Xe" className="px-3 py-3">
                         <div className="flex flex-wrap gap-1">
                           {r.vehicles.slice(0, 3).map((v) => (
                             <span key={v.id} className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-xs">
@@ -164,12 +164,12 @@ function CustomersList() {
                           {r.vehicles.length > 3 && <span className="text-xs text-slate-500">+{r.vehicles.length - 3}</span>}
                         </div>
                       </td>
-                      <td className="px-3 py-3">
+                      <td data-label="Hạng" className="px-3 py-3">
                         <Badge tone={tierOf(r.tier).tone}>{tierOf(r.tier).label}</Badge>
                       </td>
-                      <td className="px-3 py-3 text-slate-600">{sourceLabel(r.source)}</td>
-                      <td className="px-3 py-3 text-slate-600">{r.branchName ?? '—'}</td>
-                      <td className="px-5 py-3 text-slate-500">{fmtDate(r.createdAt)}</td>
+                      <td data-label="Nguồn" className="px-3 py-3 text-slate-600">{sourceLabel(r.source)}</td>
+                      <td data-label="Chi nhánh" className="px-3 py-3 text-slate-600">{r.branchName ?? '—'}</td>
+                      <td data-label="Ngày tạo" className="px-5 py-3 text-slate-500">{fmtDate(r.createdAt)}</td>
                     </tr>
                   ))}
                   {!data.items.length && (

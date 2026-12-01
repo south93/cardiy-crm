@@ -241,7 +241,7 @@ function Board() {
             <Spinner className="h-6 w-6 text-brand-600" />
           </div>
         ) : (
-          <table className="w-full text-sm" data-testid="compliance-table">
+          <table className="m-cards w-full text-sm" data-testid="compliance-table">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
                 <th className="px-4 py-2.5 font-medium">Xe · chủ xe</th>
@@ -272,7 +272,7 @@ function Board() {
                     {r.badgeNo && <div className="text-xs text-slate-500">Phù hiệu: {r.badgeNo}</div>}
                   </td>
                   {kinds.map((k) => (
-                    <td key={k} className="px-3 py-3">
+                    <td key={k} data-label={DOC_KINDS.find((d) => d.value === k)!.label} className="px-3 py-3">
                       <DocCell row={r} kind={k} />
                     </td>
                   ))}

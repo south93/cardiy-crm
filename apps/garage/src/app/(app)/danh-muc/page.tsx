@@ -66,7 +66,7 @@ function Catalog() {
   const catLabel = (id: string) => cats?.flatMap((c) => [c, ...c.children]).find((c) => c.id === id)?.name;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
       <button
         type="button"
         onClick={() => setCatsOpen((o) => !o)}
@@ -114,7 +114,7 @@ function Catalog() {
         )}
       </Card>
 
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full md:w-72">
             <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
@@ -188,7 +188,7 @@ function Catalog() {
           ) : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm" data-testid="product-table">
+                <table className="m-cards w-full text-sm" data-testid="product-table">
                   <thead>
                     <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                       <th className="px-5 py-3 font-semibold">Sản phẩm</th>
@@ -224,8 +224,8 @@ function Catalog() {
                           </div>
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-slate-600">{p.category?.name ?? '—'}</td>
-                        <td className="px-3 py-3">
+                        <td data-label="Nhóm" className="px-3 py-3 text-slate-600">{p.category?.name ?? '—'}</td>
+                        <td data-label="Hãng xe" className="px-3 py-3">
                           {p.vehicleMakes.length ? (
                             <div className="flex flex-wrap gap-1">
                               {p.vehicleMakes.slice(0, 3).map((m) => (
@@ -239,9 +239,9 @@ function Catalog() {
                             <span className="text-xs text-slate-400">Mọi xe</span>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{fmtMoney(p.salePrice)}</td>
-                        {p.costPrice !== null && <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-500">{fmtMoney(p.costPrice)}</td>}
-                        <td className={`px-5 py-3 text-right tabular-nums ${p.stock !== null && p.minStock !== null && p.stock <= p.minStock ? 'font-semibold text-rose-600' : ''}`}>
+                        <td data-label="Giá bán" className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{fmtMoney(p.salePrice)}</td>
+                        {p.costPrice !== null && <td data-label="Giá vốn" className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-500">{fmtMoney(p.costPrice)}</td>}
+                        <td data-label="Tồn CN" className={`px-5 py-3 text-right tabular-nums ${p.stock !== null && p.minStock !== null && p.stock <= p.minStock ? 'font-semibold text-rose-600' : ''}`}>
                           {p.kind === 'DICH_VU' ? '—' : fmtQty(p.stock)} {p.kind !== 'DICH_VU' && p.unit}
                         </td>
                       </tr>
