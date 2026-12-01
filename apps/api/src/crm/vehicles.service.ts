@@ -151,6 +151,8 @@ export class VehiclesService {
       if (plate.length >= 2) or.push({ plateNo: { contains: plate } });
       if (digits.length >= 3) or.push({ ownerships: { some: { toDate: null, customer: { phone: { contains: digits } } } } });
       or.push({ ownerships: { some: { toDate: null, customer: { searchText: { contains: searchKey(text) } } } } });
+      // Tìm theo size lốp (185/60R15) và màu xe
+      or.push({ tireSize: { contains: text, mode: 'insensitive' } }, { color: { contains: text, mode: 'insensitive' } });
       where.OR = or;
     }
     if (q.expiringDays) {
@@ -190,6 +192,8 @@ export class VehiclesService {
         make: v.make,
         model: v.model,
         year: v.year,
+        color: v.color,
+        tireSize: v.tireSize,
         odometerKm: v.odometerKm,
         registrationExpiry: v.registrationExpiry,
         insuranceExpiry: v.insuranceExpiry,

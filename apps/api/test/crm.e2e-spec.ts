@@ -58,6 +58,22 @@ describe('Khách hàng & Xe', () => {
       expect(look.body.vehicles[0].ownerName).toBe('Chị Phương Thảo Tìm Kiếm');
     });
 
+    it('danh sách xe trả dòng xe, đời xe, màu, size lốp; tìm được theo size lốp / màu', async () => {
+      const plate = randomPlate();
+      const tire = `2${Math.floor(10 + Math.random() * 89)}/55R17`;
+      const color = `Xanh thử ${Date.now().toString(36)}`;
+      await request(http)
+        .post('/api/customers')
+        .set(bearer(owner))
+        .send({ name: 'Khách xe đủ thông số', phone: randomPhone(), vehicle: { plate, make: 'Mitsubishi', model: 'Xpander', year: 2023, color, tireSize: tire } })
+        .expect(201);
+      for (const q of [plate, tire, color]) {
+        const r = await request(http).get('/api/vehicles').query({ q }).set(bearer(owner)).expect(200);
+        const v = r.body.items.find((i: { plate: string }) => i.plate.replace(/[^A-Z0-9]/g, '') === plate);
+        expect(v).toMatchObject({ make: 'Mitsubishi', model: 'Xpander', year: 2023, color, tireSize: tire });
+      }
+    });
+
     it('khách không SĐT vẫn tạo được; SĐT sai → 400', async () => {
       await request(http).post('/api/customers').set(bearer(owner)).send({ name: 'Khách vãng lai' }).expect(201);
       await request(http).post('/api/customers').set(bearer(owner)).send({ name: 'X', phone: '123' }).expect(400);

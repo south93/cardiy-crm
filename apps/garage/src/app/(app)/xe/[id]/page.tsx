@@ -161,6 +161,10 @@ function VehicleDetail() {
           <Card className="p-4 lg:p-5">
             <CardTitle className="mb-3">Thông số & Hạn giấy tờ xe</CardTitle>
             <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+              <Spec label="Hãng xe" value={v.make} />
+              <Spec label="Dòng xe" value={v.model} />
+              <Spec label="Đời xe" value={v.year} />
+              <Spec label="Màu xe" value={v.color} />
               <Spec label="Số VIN" value={v.vin && <span className="font-mono text-sm">{v.vin}</span>} />
               <Spec label="Nhiên liệu" value={v.fuel} />
               <Spec label="Hộp số" value={v.transmission} />
