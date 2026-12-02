@@ -19,7 +19,8 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCurrentBranch } from '@/lib/branch';
 import { fmtKm } from '@/lib/crm';
-import { draftsToPayload, newItem, parseMoney, type ItemDraft } from '@/lib/orders';
+import { draftsToPayload, moneyInput, newItem, parseMoney, type ItemDraft } from '@/lib/orders';
+import { unitPriceOf, useQuoteCart } from '@/lib/quote-cart';
 
 interface CustomerLite {
   id: string;
@@ -85,6 +86,21 @@ function NewOrder() {
     if (cid) void pick(cid, params.get('vehicleId'));
   }, [params]);
 
+  // Mở từ giỏ báo giá (Bảng giá → Tạo đơn / báo giá): đưa sản phẩm trong giỏ thành hạng mục, giá theo loại giá đã chọn
+  const cart = useQuoteCart();
+  const [fromCart, setFromCart] = useState(0);
+  useEffect(() => {
+    if (params.get('tu') !== 'gio') return;
+    const { items, mode } = cart.take();
+    if (!items.length) return;
+    setRows((cur) => [
+      ...cur.filter((r) => r.name.trim() || r.unitPrice),
+      ...items.map((i) => ({ ...newItem('PHU_TUNG'), productId: i.productId, code: i.code, name: i.name, unit: i.unit ?? '', quantity: String(i.qty), unitPrice: moneyInput(unitPriceOf(i, mode)) })),
+    ]);
+    setFromCart(items.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
   const vehicle = customer?.vehicles.find((v) => v.id === vehicleId) ?? null;
 
   const submit = async (e: FormEvent) => {
@@ -122,6 +138,11 @@ function NewOrder() {
   return (
     <>
       <form onSubmit={submit} className="space-y-4" data-testid="new-order">
+        {fromCart > 0 && (
+          <Alert tone="mint">
+            <span data-testid="from-cart">Đã thêm {fromCart} sản phẩm từ giỏ báo giá vào hạng mục. Chọn khách rồi lưu để tạo đơn / in báo giá.</span>
+          </Alert>
+        )}
         {error && <Alert>{error}</Alert>}
         <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
           <Card className="p-4 lg:p-5">

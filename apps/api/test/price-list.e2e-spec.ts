@@ -70,6 +70,13 @@ describe('Bảng giá & xuất xứ', () => {
     const only = (await request(http).get('/api/price-list').query({ q: tag, inStock: 'true' }).set(bearer(sales)).expect(200)).body.items.map((i: { id: string }) => i.id);
     expect(only).toContain(p.id);
     expect(only).not.toContain(empty.id);
+    // Bán hàng không nhận giá vốn ở cả danh mục sản phẩm / chi tiết
+    const pl = (await request(http).get('/api/products').query({ q: tag }).set(bearer(sales)).expect(200)).body.items;
+    expect(pl.length).toBeGreaterThan(0);
+    expect(pl.every((i: { costPrice: number | null }) => i.costPrice === null)).toBe(true);
+    const det = (await request(http).get(`/api/products/${p.id}`).set(bearer(sales)).expect(200)).body;
+    expect(det.costPrice).toBeNull();
+    expect(det.lots.every((l: { unitCost: number | null }) => l.unitCost === null)).toBe(true);
     // Chủ garage thấy giá vốn
     const own = (await request(http).get('/api/price-list').query({ q: tag }).set(bearer(owner)).expect(200)).body.items.find((i: { id: string }) => i.id === p.id);
     expect(own.costPrice).toBe(1_000_000);
