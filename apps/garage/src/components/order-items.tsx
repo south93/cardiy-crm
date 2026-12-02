@@ -5,7 +5,8 @@ import { Package, Trash2, Wrench } from 'lucide-react';
 import { ProductPicker } from '@/components/product-picker';
 import { useAuth } from '@/lib/auth';
 import { fmtMoney } from '@/lib/crm';
-import { draftAmount, draftTotals, KINDS, moneyInput, newItem, parseMoney, parseQty, VAT_RATES, type ItemDraft } from '@/lib/orders';
+import type { ReactNode } from 'react';
+import { adjustmentsTotal, draftAmount, draftTotals, KINDS, moneyInput, newAdj, newItem, parseMoney, parseQty, parseSigned, signedInput, VAT_RATES, type AdjDraft, type ItemDraft } from '@/lib/orders';
 
 /** Giá trị chọn giữ nguyên tên KTV cũ (chưa có tài khoản) */
 const LEGACY = '__ten-cu';
@@ -20,6 +21,9 @@ export function OrderItemsEditor({
   make,
   branchId,
   techs,
+  adjustments,
+  onAdjustmentsChange,
+  children,
 }: {
   rows: ItemDraft[];
   onChange: (rows: ItemDraft[]) => void;
@@ -30,10 +34,17 @@ export function OrderItemsEditor({
   branchId?: string;
   /** KTV của chi nhánh: có thì hiện cột chọn KTV cho từng dòng */
   techs?: { id: string; name: string }[];
+  /** Dòng thêm dưới phần tổng (phí khác +, giảm thêm −): có thì hiện ô sửa */
+  adjustments?: AdjDraft[];
+  onAdjustmentsChange?: (list: AdjDraft[]) => void;
+  /** Phần thêm dưới tổng cộng (VD thu cọc, dư nợ cũ) */
+  children?: ReactNode;
 }) {
   const { can } = useAuth();
   const set = (key: string, patch: Partial<ItemDraft>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const { subtotal, vat, total } = draftTotals(rows, parseMoney(orderDiscount));
+  const adjTotal = adjustments ? adjustmentsTotal(adjustments) : 0;
+  const { subtotal, vat, total } = draftTotals(rows, parseMoney(orderDiscount), adjTotal);
+  const setAdj = (key: string, patch: Partial<AdjDraft>) => onAdjustmentsChange?.((adjustments ?? []).map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const sections = [...new Set(['Phần lốp', 'Phần gầm', 'Phần bảo dưỡng', ...rows.map((r) => r.section.trim()).filter(Boolean)])];
   const lastSection = [...rows].reverse().find((r) => r.section.trim())?.section ?? '';
   const discount = parseMoney(orderDiscount);
@@ -193,12 +204,51 @@ export function OrderItemsEditor({
               {fmtMoney(vat)}
             </dd>
           </div>
+          {adjustments && onAdjustmentsChange && (
+            <div className="space-y-1.5" data-testid="adjustments">
+              {adjustments.map((x, i) => (
+                <div key={x.key} className="flex items-center gap-1.5">
+                  <input
+                    aria-label={`Tên dòng thêm ${i + 1}`}
+                    list="adjustment-labels"
+                    className={`${cell} min-w-0 flex-1`}
+                    value={x.label}
+                    placeholder="VD: Phí cứu hộ"
+                    maxLength={60}
+                    onChange={(e) => setAdj(x.key, { label: e.target.value })}
+                  />
+                  <input
+                    aria-label={`Số tiền dòng thêm ${i + 1}`}
+                    inputMode="numeric"
+                    className={`${cell} w-28 text-right`}
+                    value={x.amount}
+                    placeholder="-100.000"
+                    onChange={(e) => setAdj(x.key, { amount: signedInput(parseSigned(e.target.value)) || (e.target.value.trim() === '-' ? '-' : '') })}
+                  />
+                  <button type="button" aria-label={`Xoá dòng thêm ${i + 1}`} onClick={() => onAdjustmentsChange(adjustments.filter((y) => y.key !== x.key))} className="grid h-9 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+              <datalist id="adjustment-labels">
+                {['Phí cứu hộ', 'Phí vận chuyển', 'Phí gửi xe', 'Giảm thêm', 'Khuyến mãi', 'Làm tròn'].map((l) => (
+                  <option key={l} value={l} />
+                ))}
+              </datalist>
+              {adjustments.length < 10 && (
+                <button type="button" onClick={() => onAdjustmentsChange([...adjustments, newAdj()])} className="text-xs font-medium text-brand-600 hover:underline" data-testid="add-adjustment">
+                  + Thêm dòng (phí khác / giảm thêm: ghi số âm)
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex justify-between border-t border-slate-100 pt-2 text-base font-semibold">
             <dt>Tổng cộng</dt>
             <dd className="tabular-nums" data-testid="draft-total">
               {fmtMoney(total)}
             </dd>
           </div>
+          {children}
         </dl>
       </div>
     </div>

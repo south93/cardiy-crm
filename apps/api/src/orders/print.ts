@@ -100,6 +100,18 @@ export class PrintService {
     return this.settings(a.tenantId);
   }
 
+  /** Công nợ của khách không tính đơn đang in: đơn đã hoàn thành / đã giao chưa thu đủ + nợ đầu kỳ còn lại (như hồ sơ khách) */
+  private async balanceOf(tenantId: string, customerId: string, orderId: string) {
+    const [agg, c, openingPaid] = await Promise.all([
+      this.prisma.repairOrder.aggregate({ where: { tenantId, customerId, id: { not: orderId }, status: { in: ['HOAN_THANH', 'DA_GIAO'] } }, _sum: { total: true, paid: true } }),
+      this.prisma.customer.findFirst({ where: { id: customerId, tenantId }, select: { openingDebt: true } }),
+      this.prisma.cashEntry.aggregate({ where: { tenantId, customerId, category: 'THU_NO_DAU_KY', voidedAt: null }, _sum: { amount: true } }),
+    ]);
+    const orderDebt = Number(agg._sum.total ?? 0n) - Number(agg._sum.paid ?? 0n);
+    const openingLeft = Number(c?.openingDebt ?? 0n) - Number(openingPaid._sum.amount ?? 0n);
+    return orderDebt + openingLeft;
+  }
+
   async data(a: Access, id: string, form: PrintForm) {
     const order = await this.orders.get(a, id);
     if (form !== 'kiem-tra' && order.total === null) throw new ForbiddenException('Bạn không xem được giá của đơn này');
@@ -127,6 +139,15 @@ export class PrintService {
     const bank = BANKS.find((b) => b.bin === s.bankBin);
     const taxBank = [s.tenantTaxCode, s.accountNo ? `${bank?.code ?? ''} ${s.accountNo}`.trim() : null].filter(Boolean).join(' · ');
     const customerPays = order.customerPays ?? total;
+    // Phần thanh toán như phiếu AppSheet: Dư nợ cũ (các đơn khác + nợ đầu kỳ), Đã cọc (thu trước khi giao xe),
+    // TỔNG THANH TOÁN = khách trả đơn này + dư nợ cũ − đã cọc; Đã thanh toán (thu từ lúc giao xe); Còn lại
+    const balance = form === 'kiem-tra' ? null : await this.balanceOf(a.tenantId, order.customer.id, id);
+    const delivered = order.deliveredAt ? new Date(order.deliveredAt).getTime() : null;
+    const customerPayments = order.payments.filter((p) => !p.voidedAt && p.method !== 'BAO_HIEM');
+    const deposit = customerPayments.filter((p) => delivered === null || new Date(p.paidAt).getTime() < delivered).reduce((x, p) => x + p.amount, 0);
+    const paidLater = customerPaid - deposit;
+    const oldDebt = balance ?? 0;
+    const grandTotal = customerPays + oldDebt - deposit;
     // Phiếu kiểm tra: in kèm kết quả KTV đã nhập trên app (chưa nhập thì in phiếu trắng để tick tay)
     const inspection = form === 'kiem-tra' ? await this.prisma.inspection.findUnique({ where: { orderId: id }, select: { data: true, completedAt: true, inspectorId: true } }) : null;
     const inspector = inspection?.inspectorId ? await this.prisma.membership.findUnique({ where: { id: inspection.inspectorId }, include: { user: { select: { fullName: true } } } }) : null;
@@ -144,6 +165,11 @@ export class PrintService {
       // Tách phần khách và phần bảo hiểm trên hoá đơn
       customerPaid,
       customerDue: due,
+      oldDebt,
+      deposit,
+      grandTotal,
+      paidLater,
+      remaining: grandTotal - paidLater,
       insuranceDue: Math.max(0, (order.due ?? 0) - due),
       printedAt: new Date(),
     };

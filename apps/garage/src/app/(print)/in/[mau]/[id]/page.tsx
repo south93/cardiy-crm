@@ -37,6 +37,12 @@ interface PrintData {
   customerPaid?: number;
   customerDue?: number;
   insuranceDue?: number;
+  /** Phần thanh toán: dư nợ cũ, đã cọc, tổng thanh toán, đã thanh toán (sau khi giao), còn lại */
+  oldDebt?: number;
+  deposit?: number;
+  grandTotal?: number;
+  paidLater?: number;
+  remaining?: number;
   qr: { dataUrl: string; amount: number; bankName: string; accountNo: string; accountName: string; note: string } | null;
   settings: {
     tenantName: string;
@@ -72,6 +78,7 @@ interface PrintData {
     subtotal: number | null;
     orderDiscount: number | null;
     vatTotal: number | null;
+    adjustments?: { id: string; label: string; amount: number }[];
     total: number | null;
     insuranceAmount: number | null;
     customerPays: number | null;
@@ -347,6 +354,13 @@ function ServiceSheet({ d, variant, invoice }: { d: PrintData; variant: 'lop' | 
                 <td className="border-b border-slate-300 px-1.5 py-[3px] text-right font-semibold">{v}</td>
               </tr>
             ))}
+            {/* Dòng tự điền (phí khác / giảm thêm) đã cộng vào tổng đơn */}
+            {(o.adjustments ?? []).map((x) => (
+              <tr key={x.id} data-testid="print-adjustment">
+                <td className="border-b border-r border-slate-300 bg-[#f3f6fc] px-1.5 py-[3px] text-right">{x.label}</td>
+                <td className="border-b border-slate-300 px-1.5 py-[3px] text-right font-semibold">{x.amount < 0 ? `-${n(-x.amount)}` : n(x.amount)}</td>
+              </tr>
+            ))}
             <tr className="bg-amber-50">
               <td className="border-b border-r border-slate-300 px-1.5 py-1 text-right text-[13px] font-extrabold">TỔNG CỘNG</td>
               <td className="border-b border-slate-300 px-1.5 py-1 text-right text-[13px] font-extrabold">{n(o.total)}</td>
@@ -361,25 +375,39 @@ function ServiceSheet({ d, variant, invoice }: { d: PrintData; variant: 'lop' | 
                 {n(o.customerPays)}
               </td>
             </tr>
-            {invoice && (
-              <>
-                <tr>
-                  <td className="border-t border-r border-slate-300 px-1.5 py-[3px] text-right">Khách đã thanh toán</td>
-                  <td className="border-t border-slate-300 px-1.5 py-[3px] text-right">{n(d.customerPaid)}</td>
-                </tr>
-                <tr>
-                  <td className="border-t border-r border-slate-300 px-1.5 py-[3px] text-right font-semibold">Khách còn phải trả</td>
-                  <td className="border-t border-slate-300 px-1.5 py-[3px] text-right font-bold text-rose-700" data-testid="print-customer-due">
-                    {n(d.customerDue)}
-                  </td>
-                </tr>
-                {!!d.insuranceDue && (
-                  <tr>
-                    <td className="border-t border-r border-slate-300 px-1.5 py-[3px] text-right">Bảo hiểm chưa chuyển</td>
-                    <td className="border-t border-slate-300 px-1.5 py-[3px] text-right">{n(d.insuranceDue)}</td>
-                  </tr>
-                )}
-              </>
+            {/* Thanh toán (như phiếu AppSheet): dư nợ cũ + đơn này − đã cọc = TỔNG THANH TOÁN */}
+            {[
+              ['Dư nợ cũ', d.oldDebt ?? 0, 'print-old-debt'],
+              ['Đã cọc', d.deposit ?? 0, 'print-deposit'],
+            ].map(([k, v, id]) => (
+              <tr key={k as string}>
+                <td className="border-t border-r border-slate-300 px-1.5 py-[3px] text-right">{k}</td>
+                <td className="border-t border-slate-300 px-1.5 py-[3px] text-right" data-testid={id as string}>
+                  {(v as number) < 0 ? `-${n(-(v as number))}` : n(v as number)}
+                </td>
+              </tr>
+            ))}
+            <tr className="bg-amber-50">
+              <td className="border-t border-r border-slate-300 px-1.5 py-1 text-right text-[12.5px] font-extrabold text-[#1d4f9c]">TỔNG THANH TOÁN</td>
+              <td className="border-t border-slate-300 px-1.5 py-1 text-right text-[12.5px] font-extrabold text-[#1d4f9c]" data-testid="print-grand-total">
+                {n(d.grandTotal ?? o.customerPays)}
+              </td>
+            </tr>
+            <tr>
+              <td className="border-t border-r border-slate-300 px-1.5 py-[3px] text-right">Đã thanh toán</td>
+              <td className="border-t border-slate-300 px-1.5 py-[3px] text-right">{n(d.paidLater ?? 0)}</td>
+            </tr>
+            <tr>
+              <td className="border-t border-r border-slate-300 px-1.5 py-[3px] text-right font-semibold">Còn lại</td>
+              <td className="border-t border-slate-300 px-1.5 py-[3px] text-right font-bold text-rose-700" data-testid="print-customer-due">
+                {n(d.remaining ?? d.customerDue ?? 0)}
+              </td>
+            </tr>
+            {invoice && !!d.insuranceDue && (
+              <tr>
+                <td className="border-t border-r border-slate-300 px-1.5 py-[3px] text-right">Bảo hiểm chưa chuyển</td>
+                <td className="border-t border-slate-300 px-1.5 py-[3px] text-right">{n(d.insuranceDue)}</td>
+              </tr>
             )}
           </tbody>
         </table>

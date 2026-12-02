@@ -1,4 +1,4 @@
-import { intakeUpdateError, lineAmount, orderTotals, paymentState, photoDeleteError, photoUploadError, quantityHundredths, transitionError } from './order-rules';
+import { adjustmentsSum, checkAdjustments, intakeUpdateError, lineAmount, orderTotals, paymentState, photoDeleteError, photoUploadError, quantityHundredths, transitionError } from './order-rules';
 
 describe('Luật đơn hàng', () => {
   it('số lượng: tối đa 2 số lẻ, dấu phẩy hoặc chấm, phải > 0', () => {
@@ -91,3 +91,19 @@ describe('Luật đơn hàng', () => {
   });
 });
 
+
+describe('Dòng thêm dưới phần tổng (phí khác / giảm thêm)', () => {
+  const items = [{ quantity: '2', unitPrice: 500_000, discount: 0, vatRate: 10 }];
+  it('cộng thẳng vào tổng, không tính VAT', () => {
+    expect(orderTotals(items, 0, 300_000)).toEqual({ subtotal: 1_000_000, vat: 100_000, total: 1_400_000 });
+    expect(orderTotals(items, 0, -100_000).total).toBe(1_000_000);
+    expect(() => orderTotals(items, 0, -2_000_000)).toThrow('nhỏ hơn 0');
+  });
+  it('kiểm tên / số tiền / số dòng', () => {
+    expect(checkAdjustments([{ label: ' Phí cứu hộ ', amount: 300_000 }])).toEqual([{ label: 'Phí cứu hộ', amount: 300_000 }]);
+    expect(() => checkAdjustments([{ label: '', amount: 1 }])).toThrow('Tên');
+    expect(() => checkAdjustments([{ label: 'X', amount: 0 }])).toThrow('Số tiền');
+    expect(() => checkAdjustments(Array.from({ length: 11 }, () => ({ label: 'X', amount: 1 })))).toThrow('10');
+    expect(adjustmentsSum([{ amount: 300_000 }, { amount: -100_000n }])).toBe(200_000);
+  });
+});

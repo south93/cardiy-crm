@@ -16,7 +16,7 @@ import { RequirePermission } from '@/components/require-permission';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtKm, fmtMoney } from '@/lib/crm';
-import { draftsToPayload, fmtDateTime, METHODS, methodLabel, moneyInput, parseMoney, PAYMENT_STATE, STATUS, type ItemDraft, type ItemKind, type OrderStatus, type PaymentMethod, type PaymentState } from '@/lib/orders';
+import { adjustmentsPayload, draftsToPayload, fmtDateTime, newAdj, signedInput, type AdjDraft, METHODS, methodLabel, moneyInput, parseMoney, PAYMENT_STATE, STATUS, type ItemDraft, type ItemKind, type OrderStatus, type PaymentMethod, type PaymentState } from '@/lib/orders';
 
 interface Order {
   id: string;
@@ -46,6 +46,7 @@ interface Order {
   insuranceAmount: number | null;
   customerPays: number | null;
   orderDiscount: number | null;
+  adjustments?: { id: string; label: string; amount: number }[];
   total: number | null;
   paid: number | null;
   due: number | null;
@@ -74,6 +75,7 @@ function OrderDetail() {
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<ItemDraft[]>([]);
   const [discount, setDiscount] = useState('');
+  const [adjustments, setAdjustments] = useState<AdjDraft[]>([]);
   const [payOpen, setPayOpen] = useState(false);
   const [pay, setPay] = useState({ amount: '', method: 'TIEN_MAT' as PaymentMethod, note: '' });
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -122,11 +124,15 @@ function OrderDetail() {
   const startEdit = () => {
     setRows(o.items.map((i) => ({ key: i.id, productId: i.productId, kind: i.kind, name: i.name, unit: i.unit ?? '', quantity: i.quantity.replace(/\.0+$/, ''), unitPrice: moneyInput(i.unitPrice ?? 0), discount: moneyInput(i.discount ?? 0), vatRate: String(i.vatRate), section: i.section ?? '', technicianId: i.technicianId, technicianName: i.technicianName })));
     setDiscount(moneyInput(o.orderDiscount ?? 0));
+    setAdjustments((o.adjustments ?? []).map((x) => newAdj(x.label, signedInput(x.amount))));
     setEditing(true);
   };
   const saveItems = async () => {
     const ok = await run(async () => {
       await api(`/orders/${o.id}/items`, { method: 'PUT', body: { items: draftsToPayload(rows) } });
+      const adj = adjustmentsPayload(adjustments);
+      const before = (o.adjustments ?? []).map((x) => ({ label: x.label, amount: x.amount }));
+      if (JSON.stringify(adj) !== JSON.stringify(before)) await api(`/orders/${o.id}/adjustments`, { method: 'PUT', body: { adjustments: adj } });
       if (parseMoney(discount) !== o.orderDiscount) await api(`/orders/${o.id}`, { method: 'PATCH', body: { orderDiscount: parseMoney(discount) } });
     }, 'Không lưu được hạng mục');
     if (ok) setEditing(false);
@@ -270,7 +276,17 @@ function OrderDetail() {
             </div>
             {editing ? (
               <div className="mt-3 space-y-3">
-                <OrderItemsEditor rows={rows} onChange={setRows} orderDiscount={discount} onDiscountChange={setDiscount} make={o.vehicle?.make} branchId={o.branch.id} techs={canManage ? techs : undefined} />
+                <OrderItemsEditor
+                  rows={rows}
+                  onChange={setRows}
+                  orderDiscount={discount}
+                  onDiscountChange={setDiscount}
+                  make={o.vehicle?.make}
+                  branchId={o.branch.id}
+                  techs={canManage ? techs : undefined}
+                  adjustments={adjustments}
+                  onAdjustmentsChange={setAdjustments}
+                />
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setEditing(false)}>
                     Huỷ
@@ -351,6 +367,15 @@ function OrderDetail() {
                         <dd className="tabular-nums">{fmtMoney(o.vatTotal)}</dd>
                       </div>
                     )}
+                    {(o.adjustments ?? []).map((x) => (
+                      <div key={x.id} className="flex justify-between" data-testid="order-adjustment">
+                        <dt className="text-slate-500">{x.label}</dt>
+                        <dd className={`tabular-nums ${x.amount < 0 ? 'text-mint-700' : ''}`}>
+                          {x.amount < 0 ? '−' : '+'}
+                          {fmtMoney(Math.abs(x.amount))}
+                        </dd>
+                      </div>
+                    ))}
                     <div className="flex justify-between border-t border-slate-100 pt-1.5 text-base font-semibold">
                       <dt>Tổng cộng</dt>
                       <dd className="tabular-nums" data-testid="order-total">

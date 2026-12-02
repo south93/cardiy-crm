@@ -10,7 +10,7 @@ import { awardOrderLoyaltyPoints } from '../marketing/loyalty-helper';
 import { PrismaService } from '../prisma/prisma.service';
 import { MaintenanceService } from '../serials/serials';
 import { OrderMediaService, type IntakeInput, type PhotoInputItem } from './media';
-import { EDITABLE_STATUSES, lineAmount, OPEN_STATUSES, orderTotals, paymentState, STATUS_LABEL, transitionError, type ItemInput, type OrderStatus } from './order-rules';
+import { adjustmentsSum, checkAdjustments, EDITABLE_STATUSES, lineAmount, OPEN_STATUSES, orderTotals, paymentState, STATUS_LABEL, transitionError, type ItemInput, type OrderStatus } from './order-rules';
 import { expirePendingQuotes } from './quotes';
 import { ZaloService } from '../zalo/zalo';
 
@@ -46,6 +46,10 @@ export interface OrderCreateInput {
   items?: OrderItemInput[];
   intake?: IntakeInput | null;
   intakePhotos?: PhotoInputItem[] | null;
+  /** Dòng thêm dưới phần tổng (phí khác +, giảm thêm −), cộng vào tổng đơn */
+  adjustments?: { label: string; amount: number }[];
+  /** Thu cọc khi tiếp nhận: ghi thành phiếu thu của đơn */
+  deposit?: { amount: number; method: PaymentMethod } | null;
 }
 
 export type OrderUpdateInput = Partial<Pick<OrderCreateInput, 'request' | 'note' | 'promisedAt' | 'advisorId' | 'technicianId' | 'orderDiscount'>> & { insuranceAmount?: number };
@@ -127,12 +131,25 @@ export class OrdersService {
     if (n !== ids.length) throw new BadRequestException('Có hạng mục chọn KTV không hợp lệ');
   }
 
-  private totals(items: ItemInput[], orderDiscount: number) {
+  private totals(items: ItemInput[], orderDiscount: number, adjustments = 0) {
     try {
-      return orderTotals(items, orderDiscount);
+      return orderTotals(items, orderDiscount, adjustments);
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }
+  }
+
+  private checkedAdjustments(list: { label: string; amount: number }[]) {
+    try {
+      return checkAdjustments(list);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+  }
+
+  /** Tổng các dòng thêm hiện có của đơn */
+  private async adjOf(tx: Prisma.TransactionClient, orderId: string) {
+    return adjustmentsSum(await tx.orderAdjustment.findMany({ where: { orderId }, select: { amount: true } }));
   }
 
   private searchTextOf(code: string, customer: { name: string; phone: string | null }, plateNo?: string | null) {
@@ -239,6 +256,7 @@ export class OrdersService {
         branch: { select: { id: true, code: true, name: true, address: true, phone: true } },
         items: { orderBy: { sortOrder: 'asc' } },
         payments: { orderBy: { paidAt: 'asc' } },
+        adjustments: { orderBy: { sortOrder: 'asc' } },
         history: { orderBy: { createdAt: 'asc' } },
         intake: true,
         photos: { orderBy: { createdAt: 'asc' } },
@@ -293,6 +311,8 @@ export class OrdersService {
       subtotal: money ? num(o.subtotal) : null,
       orderDiscount: money ? num(o.orderDiscount) : null,
       vatTotal: money ? num(o.vatTotal) : null,
+      /** Dòng thêm dưới phần tổng (phí khác / giảm thêm) */
+      adjustments: money ? o.adjustments.map((x) => ({ id: x.id, label: x.label, amount: num(x.amount) })) : [],
       total: money ? num(o.total) : null,
       insuranceAmount: money ? num(o.insuranceAmount) : null,
       customerPays: money ? num(o.total) - num(o.insuranceAmount) : null,
@@ -358,7 +378,15 @@ export class OrdersService {
     if (!AccessService.canAccessBranch(a, dto.branchId)) throw new ForbiddenException('Bạn không làm việc ở chi nhánh này');
     const items = this.checkedItems(dto.items ?? []);
     const orderDiscount = dto.orderDiscount ?? 0;
-    const { subtotal, vat, total } = this.totals(items, orderDiscount);
+    const adjustments = this.checkedAdjustments(dto.adjustments ?? []);
+    const { subtotal, vat, total } = this.totals(items, orderDiscount, adjustmentsSum(adjustments));
+    // Thu cọc lúc tiếp nhận: cần quyền thu tiền, không quá tổng đơn
+    const deposit = dto.deposit && dto.deposit.amount > 0 ? dto.deposit : null;
+    if (deposit) {
+      if (!AccessService.has(a, 'payment.collect')) throw new ForbiddenException('Bạn không có quyền thu tiền cọc');
+      if (deposit.method === 'BAO_HIEM') throw new BadRequestException('Tiền cọc thu tiền mặt / chuyển khoản / thẻ');
+      if (deposit.amount > total) throw new BadRequestException(`Tiền cọc lớn hơn tổng đơn (${total.toLocaleString('vi-VN')} đ)`);
+    }
 
     const created = await this.prisma.$transaction(async (tx) => {
       const branch = await tx.branch.findFirst({ where: { id: dto.branchId, tenantId: a.tenantId, deletedAt: null } });
@@ -406,9 +434,15 @@ export class OrdersService {
           createdBy: a.userId,
           searchText: this.searchTextOf(code, customer, vehicle?.plateNo),
           items: { create: items.map((it, i) => this.itemRow(it, i)) },
+          adjustments: { create: adjustments.map((x, i) => ({ label: x.label, amount: BigInt(x.amount), sortOrder: i })) },
           history: { create: { toStatus: 'TIEP_NHAN', actorId: a.userId } },
+          ...(deposit ? { paid: BigInt(deposit.amount) } : {}),
         },
       });
+      if (deposit) {
+        const pay = await tx.payment.create({ data: { tenantId: a.tenantId, orderId: o.id, amount: BigInt(deposit.amount), method: deposit.method, note: 'Đặt cọc', createdBy: a.userId } });
+        await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'payment.created', entity: 'order', entityId: o.id, after: { paymentId: pay.id, amount: deposit.amount, method: deposit.method, deposit: true }, ip }, tx);
+      }
       await this.media.attachOnCreate(tx, {
         tenantId: a.tenantId,
         orderId: o.id,
@@ -456,7 +490,11 @@ export class OrdersService {
       let total = num(o.total);
       if (dto.orderDiscount !== undefined) {
         const rows = await tx.orderItem.findMany({ where: { orderId: id } });
-        const t = this.totals(rows.map((x) => ({ quantity: x.quantity.toString(), unitPrice: num(x.unitPrice), discount: num(x.discount), vatRate: x.vatRate })), dto.orderDiscount);
+        const t = this.totals(
+          rows.map((x) => ({ quantity: x.quantity.toString(), unitPrice: num(x.unitPrice), discount: num(x.discount), vatRate: x.vatRate })),
+          dto.orderDiscount,
+          await this.adjOf(tx, id),
+        );
         if (t.total < num(o.paid)) throw new ConflictException('Tổng tiền mới nhỏ hơn số đã thu. Huỷ bớt phiếu thu trước.');
         total = t.total;
         Object.assign(data, { orderDiscount: BigInt(dto.orderDiscount), vatTotal: BigInt(t.vat), total: BigInt(t.total) });
@@ -479,7 +517,7 @@ export class OrdersService {
       const gross = items.reduce((s, i) => s + i.amount, 0);
       // Giảm giá đơn lớn hơn tổng mới thì hạ xuống bằng tổng
       const orderDiscount = Math.min(num(o.orderDiscount), gross);
-      const { subtotal, vat, total } = this.totals(items, orderDiscount);
+      const { subtotal, vat, total } = this.totals(items, orderDiscount, await this.adjOf(tx, id));
       if (num(o.insuranceAmount) > total) throw new ConflictException('Tổng tiền mới nhỏ hơn phần bảo hiểm thanh toán. Sửa phần bảo hiểm trước.');
       if (total < num(o.paid)) throw new ConflictException('Tổng tiền mới nhỏ hơn số đã thu. Huỷ bớt phiếu thu trước.');
       await this.assertProducts(tx, a.tenantId, items);
@@ -493,6 +531,29 @@ export class OrdersService {
       return { subtotal, total };
     });
     return res;
+  }
+
+  /** Ghi lại các dòng thêm dưới phần tổng (phí khác / giảm thêm) và tính lại tổng đơn */
+  async setAdjustments(a: Access, id: string, input: { label: string; amount: number }[], ip?: string) {
+    const list = this.checkedAdjustments(input);
+    return this.prisma.$transaction(async (tx) => {
+      const o = await this.loadForWrite(tx, a, id);
+      if (!EDITABLE_STATUSES.includes(o.status)) throw new ConflictException(`Đơn "${STATUS_LABEL[o.status]}" không sửa được nữa`);
+      const rows = await tx.orderItem.findMany({ where: { orderId: id } });
+      const { vat, total } = this.totals(
+        rows.map((x) => ({ quantity: x.quantity.toString(), unitPrice: num(x.unitPrice), discount: num(x.discount), vatRate: x.vatRate })),
+        num(o.orderDiscount),
+        adjustmentsSum(list),
+      );
+      if (num(o.insuranceAmount) > total) throw new ConflictException('Tổng tiền mới nhỏ hơn phần bảo hiểm thanh toán. Sửa phần bảo hiểm trước.');
+      if (total < num(o.paid)) throw new ConflictException('Tổng tiền mới nhỏ hơn số đã thu. Huỷ bớt phiếu thu trước.');
+      await tx.orderAdjustment.deleteMany({ where: { orderId: id } });
+      if (list.length) await tx.orderAdjustment.createMany({ data: list.map((x, i) => ({ orderId: id, label: x.label, amount: BigInt(x.amount), sortOrder: i })) });
+      await expirePendingQuotes(tx, id);
+      await tx.repairOrder.update({ where: { id }, data: { vatTotal: BigInt(vat), total: BigInt(total) } });
+      await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'order.adjustments', entity: 'order', entityId: id, before: { total: num(o.total) }, after: { total, adjustments: list }, ip }, tx);
+      return { total };
+    });
   }
 
   async changeStatus(a: Access, id: string, dto: { to: OrderStatus; note?: string | null; reason?: string | null; allowDebt?: boolean }, ip?: string) {
