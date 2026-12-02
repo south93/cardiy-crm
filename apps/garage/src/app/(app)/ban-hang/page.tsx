@@ -19,7 +19,7 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCurrentBranch } from '@/lib/branch';
 import { fmtKm } from '@/lib/crm';
-import { draftsToPayload, moneyInput, newItem, parseMoney, type ItemDraft } from '@/lib/orders';
+import { adjustmentsPayload, adjustmentsTotal, draftsToPayload, draftTotals, METHODS, moneyInput, newItem, parseMoney, type AdjDraft, type ItemDraft, type PaymentMethod } from '@/lib/orders';
 import { unitPriceOf, useQuoteCart } from '@/lib/quote-cart';
 
 interface CustomerLite {
@@ -28,6 +28,8 @@ interface CustomerLite {
   name: string;
   phone: string | null;
   orderDebt?: number;
+  /** Công nợ hiện tại (đơn cũ + nợ đầu kỳ) */
+  debt?: number;
   vehicles: {
     id: string;
     plate: string;
@@ -60,6 +62,10 @@ function NewOrder() {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [rows, setRows] = useState<ItemDraft[]>([newItem('DICH_VU')]);
   const [discount, setDiscount] = useState('');
+  const [adjustments, setAdjustments] = useState<AdjDraft[]>([]);
+  // Thu cọc khi tiếp nhận (ghi thành phiếu thu của đơn)
+  const [deposit, setDeposit] = useState('');
+  const [depositMethod, setDepositMethod] = useState<PaymentMethod>('TIEN_MAT');
   const [intake, setIntake] = useState<IntakeDraft>(() => emptyIntakeDraft());
   const [intakePhotos, setIntakePhotos] = useState<DraftPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +127,8 @@ function NewOrder() {
           technicianId: technicianId || null,
           orderDiscount: parseMoney(discount),
           items: draftsToPayload(rows),
+          adjustments: adjustmentsPayload(adjustments),
+          deposit: parseMoney(deposit) > 0 ? { amount: parseMoney(deposit), method: depositMethod } : null,
           intake: intakeDraftToPayload(intake),
           intakePhotos:
             intakePhotos.length
@@ -280,7 +288,58 @@ function NewOrder() {
         <Card className="p-4 lg:p-5">
           <CardTitle>Hạng mục</CardTitle>
           <div className="mt-3">
-            <OrderItemsEditor rows={rows} onChange={setRows} orderDiscount={discount} onDiscountChange={setDiscount} make={vehicle?.make} branchId={branchId || undefined} />
+            <OrderItemsEditor
+              rows={rows}
+              onChange={setRows}
+              orderDiscount={discount}
+              onDiscountChange={setDiscount}
+              make={vehicle?.make}
+              branchId={branchId || undefined}
+              adjustments={adjustments}
+              onAdjustmentsChange={setAdjustments}
+            >
+              {(() => {
+                const total = draftTotals(rows, parseMoney(discount), adjustmentsTotal(adjustments)).total;
+                const oldDebt = customer?.debt ?? 0;
+                const dep = parseMoney(deposit);
+                return (
+                  <div className="space-y-1.5 border-t border-dashed border-slate-200 pt-2" data-testid="payment-summary">
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Dư nợ cũ</dt>
+                      <dd className="tabular-nums" data-testid="old-debt">
+                        {oldDebt < 0 ? `−${moneyInput(-oldDebt)} đ (trả trước)` : `${moneyInput(oldDebt) || '0'} đ`}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-slate-500">Thu cọc</dt>
+                      <dd className="flex items-center gap-1.5">
+                        <select aria-label="Hình thức cọc" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as PaymentMethod)} className="h-9 rounded-lg border border-slate-200 bg-white px-1.5 text-xs">
+                          {METHODS.filter((m) => m.value !== 'BAO_HIEM').map((m) => (
+                            <option key={m.value} value={m.value}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          aria-label="Tiền cọc"
+                          inputMode="numeric"
+                          value={deposit}
+                          onChange={(e) => setDeposit(moneyInput(parseMoney(e.target.value)))}
+                          placeholder="0"
+                          className={`h-9 w-28 rounded-lg border px-2 text-right text-sm ${dep > total ? 'border-rose-400' : 'border-slate-200'}`}
+                        />
+                      </dd>
+                    </div>
+                    <div className="flex justify-between font-semibold text-brand-700">
+                      <dt>Tổng thanh toán</dt>
+                      <dd className="tabular-nums" data-testid="grand-total">
+                        {moneyInput(total + oldDebt - dep) || '0'} đ
+                      </dd>
+                    </div>
+                  </div>
+                );
+              })()}
+            </OrderItemsEditor>
           </div>
         </Card>
 

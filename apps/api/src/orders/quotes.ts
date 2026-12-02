@@ -67,10 +67,17 @@ export async function applyQuoteResponse(tx: Tx, orderId: string, declinedIds: s
   const keep = o.items.filter((i) => !declinedIds.includes(i.id));
   const gross = keep.reduce((s, i) => s + n(i.amount), 0);
   const orderDiscount = Math.min(n(o.orderDiscount), gross);
-  const t = orderTotals(
-    keep.map((i) => ({ quantity: i.quantity.toString(), unitPrice: n(i.unitPrice), discount: n(i.discount), vatRate: i.vatRate })),
-    orderDiscount,
-  );
+  const adj = (await tx.orderAdjustment.findMany({ where: { orderId }, select: { amount: true } })).reduce((x, a) => x + n(a.amount), 0);
+  let t: ReturnType<typeof orderTotals>;
+  try {
+    t = orderTotals(
+      keep.map((i) => ({ quantity: i.quantity.toString(), unitPrice: n(i.unitPrice), discount: n(i.discount), vatRate: i.vatRate })),
+      orderDiscount,
+      adj,
+    );
+  } catch {
+    return false;
+  }
   if (t.total < n(o.paid) || t.total < n(o.insuranceAmount)) return false;
   await tx.orderItem.deleteMany({ where: { orderId, id: { in: declinedIds } } });
   await tx.repairOrder.update({ where: { id: orderId }, data: { subtotal: BigInt(t.subtotal), orderDiscount: BigInt(orderDiscount), vatTotal: BigInt(t.vat), total: BigInt(t.total) } });

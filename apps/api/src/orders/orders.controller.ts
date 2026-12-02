@@ -33,6 +33,10 @@ const item = z.object({
   technicianName: text(80),
 });
 const items = z.array(item).max(200, 'Tối đa 200 hạng mục');
+/** Dòng thêm dưới phần tổng: tên + số tiền (âm = giảm) */
+const adjustments = z
+  .array(z.object({ label: z.string().trim().min(1, 'Nhập tên dòng').max(60), amount: z.coerce.number().int().min(-1_000_000_000_000).max(1_000_000_000_000) }))
+  .max(10, 'Tối đa 10 dòng thêm');
 
 const createSchema = z.object({
   branchId: z.string().uuid(),
@@ -48,6 +52,8 @@ const createSchema = z.object({
   items: items.optional(),
   intake: intakeInputSchema.optional().nullable(),
   intakePhotos: z.array(photoInputItemSchema).max(30).optional().nullable(),
+  adjustments: adjustments.optional(),
+  deposit: z.object({ amount: money, method: z.enum(['TIEN_MAT', 'CHUYEN_KHOAN', 'THE']) }).optional().nullable(),
 });
 const updateSchema = createSchema.pick({ request: true, note: true, promisedAt: true, advisorId: true, technicianId: true, orderDiscount: true }).partial().extend({ insuranceAmount: money.optional() });
 const listSchema = z.object({
@@ -106,6 +112,12 @@ export class OrdersController {
   @Put(':id/items')
   replaceItems(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ items }))) dto: { items: z.infer<typeof items> }, @Req() req: Request) {
     return this.orders.replaceItems(auth.access, id, dto.items, clientIp(req));
+  }
+
+  @RequirePermissions('ro.manage')
+  @Put(':id/adjustments')
+  setAdjustments(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ adjustments }))) dto: { adjustments: z.infer<typeof adjustments> }, @Req() req: Request) {
+    return this.orders.setAdjustments(auth.access, id, dto.adjustments, clientIp(req));
   }
 
   /** Quyền chi tiết theo từng bước kiểm tra trong service (KTV được chuyển sang Đang sửa / Hoàn thành) */

@@ -88,13 +88,27 @@ export const newItem = (kind: ItemKind = 'DICH_VU', section = ''): ItemDraft => 
 export const VAT_RATES = [0, 5, 8, 10];
 
 /** Tổng của bản nháp: tiền hàng, VAT (chia CK đơn theo tỷ lệ như API), tổng cộng */
-export function draftTotals(rows: ItemDraft[], orderDiscount: number) {
+export function draftTotals(rows: ItemDraft[], orderDiscount: number, adjustments = 0) {
   const amounts = rows.map(draftAmount);
   const subtotal = amounts.reduce((s, a) => s + a, 0);
   const factor = subtotal ? Math.max(0, subtotal - orderDiscount) / subtotal : 0;
   const vat = rows.reduce((s, r, i) => s + Math.round((amounts[i]! * factor * (Number(r.vatRate) || 0)) / 100), 0);
-  return { subtotal, vat, total: Math.max(0, subtotal - orderDiscount) + vat };
+  return { subtotal, vat, total: Math.max(0, subtotal - orderDiscount) + vat + adjustments };
 }
+
+/** Dòng thêm dưới phần tổng (phí khác / giảm thêm): số tiền gõ "-100.000" là giảm */
+export interface AdjDraft {
+  key: string;
+  label: string;
+  amount: string;
+}
+let adjSeq = 0;
+export const newAdj = (label = '', amount = ''): AdjDraft => ({ key: `a${++adjSeq}`, label, amount });
+/** "-100.000" → -100000; "300.000" → 300000 */
+export const parseSigned = (s: string): number => (s.trim().startsWith('-') ? -1 : 1) * parseMoney(s);
+export const signedInput = (n: number): string => (n < 0 ? `-${moneyInput(-n)}` : moneyInput(n));
+export const adjustmentsPayload = (list: AdjDraft[]) => list.filter((x) => x.label.trim() && parseSigned(x.amount) !== 0).map((x) => ({ label: x.label.trim(), amount: parseSigned(x.amount) }));
+export const adjustmentsTotal = (list: AdjDraft[]) => adjustmentsPayload(list).reduce((s, x) => s + x.amount, 0);
 
 /** "1.250.000" / "1250000" → 1250000 */
 export const parseMoney = (s: string): number => Number(s.replace(/[^\d]/g, '')) || 0;

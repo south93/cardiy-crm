@@ -72,7 +72,7 @@ export function lineAmount(item: ItemInput): number {
  * Tổng đơn: tiền hàng (sau chiết khấu dòng) − chiết khấu đơn + VAT.
  * VAT tính theo % từng dòng trên phần tiền sau khi đã chia đều chiết khấu đơn theo tỷ lệ.
  */
-export function orderTotals(items: ItemInput[], orderDiscount: number) {
+export function orderTotals(items: ItemInput[], orderDiscount: number, adjustments = 0) {
   const amounts = items.map((i) => lineAmount(i));
   const subtotal = amounts.reduce((s, a) => s + a, 0);
   if (!Number.isSafeInteger(orderDiscount) || orderDiscount < 0 || orderDiscount > subtotal) throw new RangeError('Giảm giá đơn không được lớn hơn tổng tiền hàng');
@@ -82,8 +82,23 @@ export function orderTotals(items: ItemInput[], orderDiscount: number) {
     if (!Number.isInteger(rate) || rate < 0 || rate > 100) throw new RangeError('% thuế không hợp lệ');
     return s + Math.round((amounts[k]! * factor * rate) / 100);
   }, 0);
-  return { subtotal, vat, total: subtotal - orderDiscount + vat };
+  // Dòng thêm dưới phần tổng (phí khác / giảm thêm) cộng thẳng vào tổng, không tính VAT
+  const total = subtotal - orderDiscount + vat + adjustments;
+  if (total < 0) throw new RangeError('Các dòng giảm thêm làm tổng đơn nhỏ hơn 0');
+  return { subtotal, vat, total };
 }
+
+/** Dòng thêm dưới phần tổng: tên 1–60 ký tự, số tiền khác 0 */
+export function checkAdjustments(list: { label: string; amount: number }[]) {
+  if (list.length > 10) throw new RangeError('Tối đa 10 dòng thêm');
+  return list.map((x) => {
+    const label = x.label.trim();
+    if (!label || label.length > 60) throw new RangeError('Tên dòng thêm 1–60 ký tự');
+    if (!Number.isSafeInteger(x.amount) || x.amount === 0 || Math.abs(x.amount) > 1_000_000_000_000) throw new RangeError(`Số tiền dòng "${label}" không hợp lệ`);
+    return { label, amount: x.amount };
+  });
+}
+export const adjustmentsSum = (list: { amount: number | bigint }[]) => list.reduce((s, x) => s + Number(x.amount), 0);
 
 /** Trạng thái tiền của đơn, để hiển thị */
 export function paymentState(total: number, paid: number): 'CHUA_THU' | 'THU_MOT_PHAN' | 'DA_THU_DU' {

@@ -505,6 +505,8 @@ model RepairOrder {
   vehicle    Vehicle?             @relation(fields: [vehicleId], references: [id])
   items      OrderItem[]
   payments   Payment[]
+  /// Dòng thêm dưới phần tổng (phí khác +, giảm thêm −): tính vào tổng đơn
+  adjustments OrderAdjustment[]
   history    OrderStatusHistory[]
   booking    Booking?
   inspection Inspection?
@@ -554,6 +556,22 @@ model OrderItem {
 }
 
 /// Garage thu tiền trực tiếp (tiền không đi qua sàn). Thu nhầm thì huỷ phiếu, không xoá.
+/// Dòng tự điền dưới phần tổng của đơn (VD "Phí cứu hộ" +300.000, "Giảm thêm" −100.000). Cộng vào tổng đơn, không tính VAT.
+model OrderAdjustment {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  label     String
+  /// Số tiền (dương = cộng, âm = trừ)
+  amount    BigInt
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order RepairOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_adjustments")
+}
+
 model Payment {
   id         String        @id @default(uuid()) @db.Uuid
   tenantId   String        @map("tenant_id") @db.Uuid
