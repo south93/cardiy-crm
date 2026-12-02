@@ -1,4 +1,4 @@
-import { PERMISSIONS, searchKey, SYSTEM_ROLES } from '@cardiy/shared';
+import { originFromName, PERMISSIONS, searchKey, SYSTEM_ROLES } from '@cardiy/shared';
 import { PrismaClient, TenantStatus, TenantType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
@@ -50,6 +50,19 @@ async function upsertMember(opts: {
   return m;
 }
 
+/** Sản phẩm chưa có xuất xứ mà đuôi tên là tên nước → điền xuất xứ (tên sản phẩm giữ nguyên) */
+async function fillOriginFromNames() {
+  const rows = await prisma.product.findMany({ where: { origin: null, deletedAt: null, name: { contains: ' - ' } }, select: { id: true, name: true } });
+  const byOrigin = new Map<string, string[]>();
+  for (const r of rows) {
+    const o = originFromName(r.name);
+    if (o) byOrigin.set(o, [...(byOrigin.get(o) ?? []), r.id]);
+  }
+  let n = 0;
+  for (const [origin, ids] of byOrigin) n += (await prisma.product.updateMany({ where: { id: { in: ids }, origin: null }, data: { origin } })).count;
+  return n;
+}
+
 async function main() {
   // 1. Danh mục quyền + vai trò hệ thống (đồng bộ theo packages/shared)
   for (const p of PERMISSIONS) {
@@ -66,6 +79,10 @@ async function main() {
 
   // Tenant sàn luôn có (nơi lưu hồ sơ đăng ký đối tác, bộ đếm hoá đơn phí)
   const platform = await upsertTenant('CARDIY-PLATFORM', 'Sàn CARDIY', TenantType.PLATFORM);
+
+  // Xuất xứ: điền từ đuôi tên kiểu AppSheet ("... - Thái Lan") cho sản phẩm chưa có (chạy lại không ghi đè)
+  const filled = await fillOriginFromNames();
+  if (filled) console.log(`Đã điền xuất xứ từ tên cho ${filled} sản phẩm.`);
 
   if (process.env.SEED_DEMO === 'false') {
     console.log('Seed xong: chỉ quyền + vai trò hệ thống (SEED_DEMO=false).');

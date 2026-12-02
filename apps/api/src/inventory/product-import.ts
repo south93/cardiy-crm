@@ -182,6 +182,8 @@ export class ProductImportService {
           name: p.name,
           kind: p.kind,
           brand: p.brand,
+          // Không xoá xuất xứ đã nhập tay khi file không có
+          ...(p.origin ? { origin: p.origin } : {}),
           unit: p.unit,
           salePrice: BigInt(p.salePrice),
           salePriceBd: p.salePriceBd === null ? null : BigInt(p.salePriceBd),

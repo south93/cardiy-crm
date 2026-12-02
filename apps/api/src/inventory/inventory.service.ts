@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { searchKey } from '@cardiy/shared';
+import { normalizeOrigin, originFromName, searchKey } from '@cardiy/shared';
 import { Prisma, type OrderItemKind, type StockDocType } from '@prisma/client';
 import { AccessService, type Access } from '../auth/access.service';
 import { AuditService } from '../audit/audit.service';
@@ -19,6 +19,8 @@ export interface ProductInput {
   kind: OrderItemKind;
   categoryId?: string | null;
   brand?: string | null;
+  /** Xuất xứ (tên nước); trống khi tạo mới thì lấy từ đuôi tên "... - Thái Lan" */
+  origin?: string | null;
   unit?: string | null;
   salePrice: number;
   salePriceBd?: number | null;
@@ -210,6 +212,7 @@ export class InventoryService {
           name: p.name,
           kind: p.kind,
           brand: p.brand,
+          origin: p.origin,
           unit: p.unit,
           category: p.category ? { id: p.category.id, name: p.category.parent ? `${p.category.parent.name} › ${p.category.name}` : p.category.name } : null,
           salePrice: Number(p.salePrice),
@@ -258,6 +261,7 @@ export class InventoryService {
       categoryId: p.categoryId,
       category: p.category ? (p.category.parent ? `${p.category.parent.name} › ${p.category.name}` : p.category.name) : null,
       brand: p.brand,
+      origin: p.origin,
       unit: p.unit,
       salePrice: Number(p.salePrice),
       salePriceBd: p.salePriceBd === null ? null : Number(p.salePriceBd),
@@ -323,6 +327,7 @@ export class InventoryService {
           kind: dto.kind,
           categoryId: dto.categoryId ?? null,
           brand: dto.brand?.trim() || null,
+          origin: normalizeOrigin(dto.origin) ?? originFromName(dto.name),
           unit: dto.unit?.trim() || null,
           salePrice: BigInt(dto.salePrice),
           salePriceBd: dto.salePriceBd == null ? null : BigInt(dto.salePriceBd),
@@ -373,6 +378,7 @@ export class InventoryService {
           ...(dto.kind ? { kind: dto.kind } : {}),
           ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
           ...(dto.unit !== undefined ? { unit: dto.unit?.trim() || null } : {}),
+          ...(dto.origin !== undefined ? { origin: normalizeOrigin(dto.origin) } : {}),
           ...(dto.salePrice !== undefined ? { salePrice: BigInt(dto.salePrice) } : {}),
           ...(dto.salePriceBd !== undefined ? { salePriceBd: dto.salePriceBd === null ? null : BigInt(dto.salePriceBd) } : {}),
           ...(dto.vatPrice !== undefined ? { vatPrice: dto.vatPrice === null ? null : BigInt(dto.vatPrice) } : {}),
@@ -455,6 +461,87 @@ export class InventoryService {
     });
     await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'supplier.created', entity: 'supplier', entityId: s.id, after: { ...data, openingPayable: dto.openingPayable ?? null }, ip });
     return { id: s.id, code: s.code };
+  }
+
+  // ---------------- Bảng giá (tra cứu cho bán hàng) ----------------
+
+  /**
+   * Bảng giá tra cứu: giá BD / BP / VAT, tồn từng chi nhánh (tất cả chi nhánh của garage, chỉ để xem / báo giá),
+   * xuất xứ, các lô đang còn (DOT lốp / lô date). Giá vốn chỉ trả cho người được xem giá vốn.
+   */
+  async priceList(a: Access, q: { q?: string; categoryId?: string; make?: string; origin?: string; inStock?: boolean; page: number; pageSize: number }) {
+    const branches = await this.prisma.branch.findMany({ where: { tenantId: a.tenantId, deletedAt: null }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } });
+    let categoryIds: string[] | undefined;
+    if (q.categoryId) categoryIds = [q.categoryId, ...(await this.prisma.productCategory.findMany({ where: { tenantId: a.tenantId, parentId: q.categoryId }, select: { id: true } })).map((c) => c.id)];
+    const text = q.q?.trim();
+    const where: Prisma.ProductWhereInput = {
+      tenantId: a.tenantId,
+      deletedAt: null,
+      active: true,
+      kind: 'PHU_TUNG',
+      ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+      ...(q.origin ? { origin: q.origin } : {}),
+      ...(q.inStock ? { stock: { some: { quantity: { gt: 0 }, branchId: { in: branches.map((b) => b.id) } } } } : {}),
+      AND: [
+        ...(q.make ? [{ OR: [{ vehicleMakes: { has: q.make } }, { vehicleMakes: { isEmpty: true } }] }] : []),
+        // Size lốp gõ "185/60R15" hay "1856015" đều tìm được (mã / tên)
+        ...(text ? [{ OR: [{ searchText: { contains: searchKey(text) } }, { code: { contains: text.toUpperCase() } }, { name: { contains: text, mode: 'insensitive' as const } }] }] : []),
+      ],
+    };
+    const [total, rows, origins] = await Promise.all([
+      this.prisma.product.count({ where }),
+      this.prisma.product.findMany({
+        where,
+        orderBy: [{ category: { name: 'asc' } }, { name: 'asc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+        include: { category: { select: { name: true, parent: { select: { name: true } } } }, stock: true },
+      }),
+      this.prisma.product.groupBy({ by: ['origin'], where: { tenantId: a.tenantId, deletedAt: null, kind: 'PHU_TUNG', origin: { not: null } }, orderBy: { origin: 'asc' } }),
+    ]);
+    const lots = await this.prisma.stockLot.findMany({
+      where: { productId: { in: rows.filter((p) => p.trackLots).map((p) => p.id) }, qtyLeft: { gt: 0 }, branchId: { in: branches.map((b) => b.id) } },
+      orderBy: [{ mfgDate: { sort: 'asc', nulls: 'last' } }, { receivedAt: 'asc' }],
+      select: { productId: true, branchId: true, lotNo: true, mfgDate: true, mfgPrecision: true, qtyLeft: true },
+    });
+    const cost = this.seesCost(a);
+    return {
+      total,
+      page: q.page,
+      pageSize: q.pageSize,
+      branches,
+      origins: origins.map((o) => o.origin!).filter(Boolean),
+      items: rows.map((p) => {
+        const byBranch = Object.fromEntries(branches.map((b) => [b.id, num(p.stock.find((s) => s.branchId === b.id)?.quantity)]));
+        // Gộp các lô cùng số lô / lô date (nhiều chi nhánh) để biết đang còn DOT nào, bao nhiêu
+        const groups = new Map<string, { lotNo: string | null; mfgDate: Date | null; mfgPrecision: string | null; qty: number; branches: Record<string, number> }>();
+        for (const l of lots.filter((x) => x.productId === p.id)) {
+          const k = `${l.lotNo ?? ''}|${l.mfgDate?.toISOString() ?? ''}`;
+          const g = groups.get(k) ?? { lotNo: l.lotNo, mfgDate: l.mfgDate, mfgPrecision: l.mfgPrecision, qty: 0, branches: {} };
+          g.qty += num(l.qtyLeft);
+          g.branches[l.branchId] = (g.branches[l.branchId] ?? 0) + num(l.qtyLeft);
+          groups.set(k, g);
+        }
+        return {
+          id: p.id,
+          code: p.code,
+          name: p.name,
+          brand: p.brand,
+          origin: p.origin,
+          unit: p.unit,
+          category: p.category ? (p.category.parent ? `${p.category.parent.name} › ${p.category.name}` : p.category.name) : null,
+          tire: isTireProduct({ name: p.name, category: p.category?.name, parentCategory: p.category?.parent?.name }),
+          /** Giá Bình Dương (trống thì dùng giá chính), giá Bình Phước (giá chính), giá xuất VAT */
+          priceBd: Number(p.salePriceBd ?? p.salePrice),
+          priceBp: Number(p.salePrice),
+          vatPrice: p.vatPrice === null ? null : Number(p.vatPrice),
+          costPrice: cost ? Number(p.costPrice) : null,
+          stock: byBranch,
+          total: Object.values(byBranch).reduce((s, x) => s + x, 0),
+          lots: [...groups.values()],
+        };
+      }),
+    };
   }
 
   // ---------------- Tồn theo lô (lô date) ----------------

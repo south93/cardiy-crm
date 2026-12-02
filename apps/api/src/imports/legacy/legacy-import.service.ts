@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { searchKey } from '@cardiy/shared';
+import { originFromName, searchKey } from '@cardiy/shared';
 import { Prisma } from '@prisma/client';
 import type { Access } from '../../auth/access.service';
 import { AuditService } from '../../audit/audit.service';
@@ -848,6 +848,7 @@ export class LegacyImportService {
         kind: p.kind,
         categoryId,
         brand: p.brand,
+        origin: originFromName(p.name),
         unit: p.unit,
         salePrice: big(p.salePrice),
         costPrice: big(p.costPrice),

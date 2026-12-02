@@ -22,6 +22,7 @@ interface Product {
   categoryId: string | null;
   category: string | null;
   brand: string | null;
+  origin: string | null;
   unit: string | null;
   salePrice: number;
   salePriceBd: number | null;
@@ -63,6 +64,7 @@ function ProductDetail() {
     kind: p.kind,
     categoryId: p.categoryId ?? '',
     brand: p.brand ?? '',
+    origin: p.origin ?? '',
     unit: p.unit ?? '',
     salePrice: moneyInput(p.salePrice),
     salePriceBd: p.salePriceBd ? moneyInput(p.salePriceBd) : '',
@@ -114,6 +116,7 @@ function ProductDetail() {
             <span className="font-mono">{p.code}</span>
             {p.category && ` · ${p.category}`}
             {p.brand && ` · ${p.brand}`}
+            {p.origin && <span data-testid="product-origin"> · Xuất xứ: {p.origin}</span>}
             {p.unit && ` · ĐVT: ${p.unit}`}
             {fmtMfg(p.mfgMonth, p.mfgYear) && <span data-testid="product-mfg"> · Sản xuất: {fmtMfg(p.mfgMonth, p.mfgYear)}</span>}
           </div>

@@ -25,6 +25,7 @@ const productSchema = z.object({
   kind: z.enum(['PHU_TUNG', 'DICH_VU']),
   categoryId: z.string().uuid().optional().nullable(),
   brand: text(80),
+  origin: text(60),
   unit: text(20),
   salePrice: money,
   // Trống = không có giá riêng (không ép thành 0)
@@ -62,6 +63,15 @@ const docSchema = z.object({
   refNo: text(50),
   note: text(1000),
   lines: z.array(z.object({ productId: z.string().uuid(), quantity: qty.optional(), unitCost: money.optional(), countedQty: qty.optional(), lotNo: z.string().trim().max(40).nullable().optional(), mfg: z.string().trim().max(20).nullable().optional() })).min(1, 'Phiếu chưa có dòng hàng nào').max(300),
+});
+const priceListQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  categoryId: z.string().uuid().optional(),
+  make: z.string().trim().max(50).optional(),
+  origin: z.string().trim().max(60).optional(),
+  inStock: bool.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
 });
 const lotList = z.object({
   branchId: z.string().uuid(),
@@ -166,6 +176,13 @@ export class InventoryController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024, files: 1 } }))
   importPreview(@CurrentAuth() auth: RequestAuth, @UploadedFile() file: Express.Multer.File, @Query('branchId') branchId?: string) {
     return this.inv.importPreview(auth.access, file, branchId && /^[0-9a-f-]{36}$/i.test(branchId) ? branchId : null);
+  }
+
+  // Bảng giá: mọi người xem kho (kể cả bán hàng) tra giá + tồn tất cả chi nhánh để báo giá; giá vốn ẩn theo quyền
+  @RequirePermissions('inventory.view')
+  @Get('price-list')
+  priceList(@CurrentAuth() auth: RequestAuth, @Query(new ZodPipe(priceListQuery)) q: z.infer<typeof priceListQuery>) {
+    return this.inv.priceList(auth.access, q);
   }
 
   // Tồn theo lô: số lô / DOT, lô date (lô cũ trước)

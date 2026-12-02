@@ -14,6 +14,8 @@ export interface ProductRow {
   name: string;
   kind: ItemKind;
   brand: string | null;
+  /** Xuất xứ (tên nước) */
+  origin?: string | null;
   unit: string | null;
   category: { id: string; name: string } | null;
   salePrice: number;
