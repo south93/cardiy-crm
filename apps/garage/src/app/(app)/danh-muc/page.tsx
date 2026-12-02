@@ -155,6 +155,7 @@ function Catalog() {
               { header: 'Tên sản phẩm / dịch vụ', value: (p) => p.name },
               { header: 'Loại', value: (p) => (p.kind === 'DICH_VU' ? 'Dịch vụ' : 'Hàng hoá') },
               { header: 'Thương hiệu', value: (p) => p.brand ?? '' },
+              { header: 'Xuất xứ', value: (p) => p.origin ?? '' },
               { header: 'Nhóm', value: (p) => p.category?.name ?? '' },
               { header: 'Đơn vị', value: (p) => p.unit ?? '' },
               { header: 'Hãng xe phù hợp', value: (p) => (p.vehicleMakes.length ? p.vehicleMakes.join(', ') : 'Mọi xe') },
@@ -217,6 +218,7 @@ function Catalog() {
                           <div className="text-xs text-slate-500">
                             <span className="font-mono">{p.code}</span>
                             {p.brand && ` · ${p.brand}`}
+                            {p.origin && ` · ${p.origin}`}
                             {p.kind === 'DICH_VU' && ' · Dịch vụ'}
                             {fmtMfg(p.mfgMonth, p.mfgYear) && ` · SX ${fmtMfg(p.mfgMonth, p.mfgYear)}`}
                             {!p.active && ' · Ngừng bán'}

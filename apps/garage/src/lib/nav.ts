@@ -14,6 +14,7 @@ import {
   ShoppingCart,
   Sparkles,
   Store,
+  Tags,
   Truck,
   Users,
   Wallet,
@@ -82,6 +83,7 @@ export const NAV: NavGroup[] = [
     label: 'Kho hàng',
     items: [
       { href: '/danh-muc', label: 'Danh mục sản phẩm', icon: Boxes, screen: 'A3.20', round: '1.4', tone: 'lav', permission: 'inventory.view', built: true },
+      { href: '/bang-gia', label: 'Bảng giá', icon: Tags, screen: 'A3.23', round: '5.6', tone: 'mint', permission: 'inventory.view', built: true },
       { href: '/ton-kho', label: 'Tồn kho chi nhánh', icon: Warehouse, screen: 'A3.21', round: '1.4', tone: 'sky', permission: 'inventory.view', built: true },
     ],
   },

@@ -1,5 +1,6 @@
 'use client';
 
+import { ORIGIN_COUNTRIES } from '@cardiy/shared';
 import { Alert, Button, Checkbox, Field, Input, Select, Spinner } from '@cardiy/ui';
 import { ImagePlus, Star, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -14,6 +15,8 @@ export interface ProductFormValue {
   kind: ItemKind;
   categoryId: string;
   brand: string;
+  /** Xuất xứ (tên nước) */
+  origin: string;
   unit: string;
   salePrice: string;
   salePriceBd: string;
@@ -35,7 +38,7 @@ export interface ProductImage {
   url: string;
 }
 
-export const emptyProduct = (categoryId = ''): ProductFormValue => ({ code: '', name: '', kind: 'PHU_TUNG', categoryId, brand: '', unit: '', salePrice: '', salePriceBd: '', vatPrice: '', costPrice: '', vehicleMakes: [], minStock: '', mfgMonth: '', mfgYear: '', note: '', active: true, trackLots: false, images: [] });
+export const emptyProduct = (categoryId = ''): ProductFormValue => ({ code: '', name: '', kind: 'PHU_TUNG', categoryId, brand: '', origin: '', unit: '', salePrice: '', salePriceBd: '', vatPrice: '', costPrice: '', vehicleMakes: [], minStock: '', mfgMonth: '', mfgYear: '', note: '', active: true, trackLots: false, images: [] });
 
 /** Chọn hãng xe dùng được: bấm chip hãng hay gặp, hoặc gõ thêm. Không chọn = dùng cho mọi xe. */
 function MakesField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
@@ -161,6 +164,7 @@ export function productPayload(v: ProductFormValue) {
     kind: v.kind,
     categoryId: v.categoryId || null,
     brand: v.brand.trim() || null,
+    origin: v.origin.trim() || null,
     unit: v.unit.trim() || null,
     salePrice: parseMoney(v.salePrice),
     salePriceBd: v.salePriceBd.trim() ? parseMoney(v.salePriceBd) : null,
@@ -234,6 +238,18 @@ export function ProductForm({ initial, categories, submitLabel, showCost, onSubm
         )}
       </Field>
       <Field label="Thương hiệu">{(id) => <Input id={id} value={v.brand} onChange={(e) => set('brand', e.target.value)} placeholder="VD: Michelin, GS, Castrol" />}</Field>
+      <Field label="Xuất xứ" hint="Tên nước sản xuất; để trống thì lấy từ đuôi tên (VD … - Thái Lan)">
+        {(id) => (
+          <>
+            <Input id={id} value={v.origin} onChange={(e) => set('origin', e.target.value)} list="origin-countries" placeholder="VD: Thái Lan, Nhật Bản" maxLength={60} />
+            <datalist id="origin-countries">
+              {ORIGIN_COUNTRIES.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </>
+        )}
+      </Field>
       <Field label="Đơn vị tính">{(id) => <Input id={id} value={v.unit} onChange={(e) => set('unit', e.target.value)} placeholder={v.kind === 'DICH_VU' ? 'lần' : 'cái, bộ, lít…'} />}</Field>
       <Field label="Giá bán (Bình Phước)">{(id) => <Input id={id} inputMode="numeric" value={v.salePrice} onChange={(e) => set('salePrice', moneyInput(parseMoney(e.target.value)))} />}</Field>
       <Field label="Giá Bình Dương" hint="Trống = dùng giá bán chính">{(id) => <Input id={id} inputMode="numeric" value={v.salePriceBd} onChange={(e) => set('salePriceBd', e.target.value.trim() ? moneyInput(parseMoney(e.target.value)) : '')} />}</Field>

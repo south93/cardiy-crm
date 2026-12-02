@@ -619,6 +619,8 @@ model Product {
   categoryId   String?       @map("category_id") @db.Uuid
   /// Thương hiệu sản phẩm (Michelin, GS, Castrol…)
   brand        String?
+  /// Xuất xứ (tên nước: Thái Lan, Việt Nam, Nhật Bản…)
+  origin       String?
   unit         String?
   salePrice    BigInt        @default(0) @map("sale_price")
   /// Giá vùng Bình Dương (chi nhánh vùng giá BD dùng giá này; trống thì dùng giá bán chính)

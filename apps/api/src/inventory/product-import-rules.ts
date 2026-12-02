@@ -5,6 +5,7 @@
  *  - "BANG_GIA_3CN": giá BD / BP / VAT và tồn hiện tại từng chi nhánh (TON_CN1, TON_CN2, TON_CN3)
  *  - "LO DATE" (tuỳ chọn): giá vốn theo lô → giá vốn bình quân khi sheet SẢN PHẨM không có giá nhập
  */
+import { normalizeOrigin, originFromName } from '@cardiy/shared';
 import type { Issue } from '../imports/appsheet';
 
 export type Cell = string | number | boolean | Date | null | undefined;
@@ -27,6 +28,8 @@ export interface PlannedProduct {
   name: string;
   kind: 'PHU_TUNG' | 'DICH_VU';
   brand: string | null;
+  /** Xuất xứ: cột xuất xứ, hoặc đuôi tên "... - Thái Lan" */
+  origin?: string | null;
   unit: string | null;
   salePrice: number;
   salePriceBd: number | null;
@@ -163,6 +166,7 @@ export function analyzeProductWorkbook(sp: SheetRow[], bg: SheetRow[], existing:
         name,
         kind,
         brand: str(r.hang) || (str(b?.HANG) ? titleCase(str(b?.HANG)) : null),
+        origin: normalizeOrigin(str(r.xuat_xu) || str(b?.XUAT_XU)) ?? originFromName(name),
         unit: unitOf(r.dvt) ?? unitOf(b?.DVT),
         salePrice: bp ?? 0,
         salePriceBd: money(b?.GIA_BD),
@@ -194,6 +198,7 @@ export function analyzeProductWorkbook(sp: SheetRow[], bg: SheetRow[], existing:
         name,
         kind: /^DV/i.test(group) ? 'DICH_VU' : 'PHU_TUNG',
         brand: str(r.HANG) ? titleCase(str(r.HANG)) : null,
+        origin: normalizeOrigin(str(r.XUAT_XU)) ?? originFromName(name),
         unit: unitOf(r.DVT),
         salePrice: money(r.GIA_BP) ?? money(r.GIA_BD) ?? 0,
         salePriceBd: money(r.GIA_BD),
