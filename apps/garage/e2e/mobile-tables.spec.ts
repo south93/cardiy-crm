@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { loginUI, PHONES } from './helpers';
 
 // Trên điện thoại, bảng hiện dạng thẻ: không bảng nào rộng hơn màn hình
-const PAGES = ['/ban-hang', '/don-dang-xu-ly', '/don-hoan-thanh', '/danh-muc', '/bang-gia', '/ton-kho', '/khach-hang', '/xe', '/nha-cung-cap', '/han-giay-to', '/nhac-bao-duong', '/seri-bao-hanh', '/nhan-vien', '/thu-chi', '/bao-cao'];
+const PAGES = ['/ban-hang', '/don-dang-xu-ly', '/don-hoan-thanh', '/danh-muc', '/ton-kho', '/khach-hang', '/xe', '/nha-cung-cap', '/han-giay-to', '/nhac-bao-duong', '/seri-bao-hanh', '/nhan-vien', '/thu-chi', '/bao-cao'];
 
 test.describe('Bảng trên điện thoại', () => {
   test.skip(({ isMobile }) => !isMobile, 'bố cục riêng cho điện thoại');

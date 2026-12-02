@@ -1,10 +1,11 @@
 'use client';
 
 import { Card, Checkbox, Input, Select, Spinner } from '@cardiy/ui';
-import { Search } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ExportButton } from '@/components/export-button';
+import { CartStepper, QuoteCart } from '@/components/quote-cart';
 import { Pager } from '@/components/pager';
 import { RequirePermission } from '@/components/require-permission';
 import { api } from '@/lib/api';
@@ -12,6 +13,7 @@ import { useAuth } from '@/lib/auth';
 import { fmtMoney, type Paged } from '@/lib/crm';
 import { fetchAllPages } from '@/lib/export';
 import { fmtLotMfg, fmtQty, type Category } from '@/lib/inventory';
+import { useQuoteCart } from '@/lib/quote-cart';
 
 interface LotGroup {
   lotNo: string | null;
@@ -52,7 +54,26 @@ function lotText(l: LotGroup, tire: boolean) {
   return `${parts.length ? parts.join(' · ') : 'Không số lô'} (${fmtQty(l.qty)})`;
 }
 
+/** Màn hình điện thoại (< md): hiện danh sách gọn thay cho bảng */
+function useIsMobile() {
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const on = () => setMobile(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return mobile;
+}
+
 function PriceListView() {
+  const mobile = useIsMobile();
+  const cart = useQuoteCart();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const toCart = (p: PriceRow) =>
+    cart.add({ productId: p.id, code: p.code, name: p.name, unit: p.unit, origin: p.origin, priceBd: p.priceBd, priceBp: p.priceBp, vatPrice: p.vatPrice, lots: p.lots.map((l) => lotText(l, p.tire)).join(', ') || undefined });
   const { can } = useAuth();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
@@ -91,50 +112,67 @@ function PriceListView() {
   const showCost = !!data?.items.some((p) => p.costPrice !== null);
   const reset = () => setPage(1);
 
+  const activeFilters = [cat, make, origin, inStock ? '1' : ''].filter(Boolean).length;
+  const filters = (
+    <>
+      <Select value={cat} onChange={(e) => (setCat(e.target.value), reset())} className="w-auto rounded-full bg-white/80" aria-label="Lọc nhóm hàng">
+        <option value="">Mọi nhóm hàng</option>
+        {cats.map((c) => (
+          <optgroup key={c.id} label={c.name}>
+            <option value={c.id}>{c.name} (tất cả)</option>
+            {c.children.map((ch) => (
+              <option key={ch.id} value={ch.id}>
+                {ch.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </Select>
+      <Select value={make} onChange={(e) => (setMake(e.target.value), reset())} className="w-auto rounded-full bg-white/80" aria-label="Lọc hãng xe">
+        <option value="">Mọi hãng xe</option>
+        {makes.map((m) => (
+          <option key={m} value={m}>
+            Hợp xe {m}
+          </option>
+        ))}
+      </Select>
+      <Select value={origin} onChange={(e) => (setOrigin(e.target.value), reset())} className="w-auto rounded-full bg-white/80" aria-label="Lọc xuất xứ">
+        <option value="">Mọi xuất xứ</option>
+        {(data?.origins ?? []).map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </Select>
+      <Checkbox checked={inStock} onChange={(e) => (setInStock(e.target.checked), reset())} label="Chỉ hàng còn" />
+    </>
+  );
+
   return (
-    <div className="space-y-3" data-testid="price-list">
+    <div className="space-y-3 pb-20" data-testid="price-list">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full md:w-80">
-          <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-          <Input value={q} onChange={(e) => (setQ(e.target.value), reset())} placeholder="Tên, mã hàng, size lốp (185/60R15)…" className="rounded-full bg-white/80 pl-10" aria-label="Tìm trong bảng giá" />
-        </div>
-        <Select value={cat} onChange={(e) => (setCat(e.target.value), reset())} className="w-auto rounded-full bg-white/80" aria-label="Lọc nhóm hàng">
-          <option value="">Mọi nhóm hàng</option>
-          {cats.map((c) => (
-            <optgroup key={c.id} label={c.name}>
-              <option value={c.id}>{c.name} (tất cả)</option>
-              {c.children.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </Select>
-        <Select value={make} onChange={(e) => (setMake(e.target.value), reset())} className="w-auto rounded-full bg-white/80" aria-label="Lọc hãng xe">
-          <option value="">Mọi hãng xe</option>
-          {makes.map((m) => (
-            <option key={m} value={m}>
-              Hợp xe {m}
-            </option>
-          ))}
-        </Select>
-        <Select value={origin} onChange={(e) => (setOrigin(e.target.value), reset())} className="w-auto rounded-full bg-white/80" aria-label="Lọc xuất xứ">
-          <option value="">Mọi xuất xứ</option>
-          {(data?.origins ?? []).map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </Select>
-        <Checkbox checked={inStock} onChange={(e) => (setInStock(e.target.checked), reset())} label="Chỉ hàng còn" />
+        {mobile ? (
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((o) => !o)}
+            aria-expanded={filtersOpen}
+            className="flex items-center gap-1.5 rounded-full bg-white/80 px-3.5 py-2 text-sm"
+            data-testid="price-filters-toggle"
+          >
+            <SlidersHorizontal className="h-4 w-4 text-brand-600" />
+            Bộ lọc{activeFilters ? ` (${activeFilters})` : ''}
+            <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+          </button>
+        ) : (
+          filters
+        )}
         <div className="flex-1" />
         <ExportButton<PriceRow>
           filename="bang-gia"
           sheetName="Bảng giá"
           testId="export-price-list"
           disabled={!data || data.total === 0}
-          fetchRows={() => fetchAllPages<PriceRow>((pg, ps) => buildQuery(pg, Math.min(ps, 100)))}
+          fetchRows={() => fetchAllPages<PriceRow>(buildQuery)}
           columns={() => [
             { header: 'Tên hàng', value: (p) => p.name },
             { header: 'Mã hàng', value: (p) => p.code },
@@ -151,18 +189,106 @@ function PriceListView() {
           ]}
         />
       </div>
-      <p className="text-xs text-slate-500">
-        Tồn của <b>tất cả chi nhánh</b> để báo giá nhanh. Giá BD trống thì dùng giá BP. DOT / lô date lấy từ các lô đang còn trong kho.
-      </p>
+      {mobile && filtersOpen && <div className="flex flex-wrap items-center gap-2">{filters}</div>}
+
+      {/* Ô tìm dính ngay trên danh sách: cuộn xuống vẫn gõ được */}
+      <div className="sticky top-0 z-10 -mx-1 rounded-b-2xl bg-white/70 px-1 py-1.5 backdrop-blur">
+        <div className="relative md:w-96">
+          <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+          <Input
+            value={q}
+            onChange={(e) => (setQ(e.target.value), reset())}
+            placeholder="Tên, mã hàng, size lốp (185/60R15)…"
+            className="rounded-full bg-white pl-10"
+            aria-label="Tìm trong bảng giá"
+            inputMode="search"
+            enterKeyHint="search"
+          />
+        </div>
+      </div>
+      {!mobile && (
+        <p className="text-xs text-slate-500">
+          Tồn của <b>tất cả chi nhánh</b> để báo giá nhanh. Giá BD trống thì dùng giá BP. DOT / lô date lấy từ các lô đang còn trong kho. Bấm <b>+</b> để thêm vào giỏ báo giá.
+        </p>
+      )}
+
       <Card className="overflow-hidden">
         {!data ? (
           <div className="grid place-items-center p-10">
             <Spinner className="h-6 w-6 text-brand-600" />
           </div>
+        ) : mobile ? (
+          <>
+            {/* Điện thoại: danh sách gọn, mỗi sản phẩm một dòng; chạm để xem giá BD / VAT, tồn từng chi nhánh */}
+            <ul className="divide-y divide-slate-100" data-testid="price-table">
+              {data.items.map((p) => {
+                const open = expanded === p.id;
+                return (
+                  <li key={p.id} data-testid="price-row" className="px-3 py-2.5" onClick={() => setExpanded(open ? null : p.id)}>
+                    <div className="flex items-start gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="line-clamp-2 text-sm font-medium leading-snug">{p.name}</div>
+                        {/* Một dòng: mã · xuất xứ · DOT (dài thì cắt, chạm dòng để xem đủ) */}
+                        <div className={`mt-0.5 text-xs text-slate-500 ${open ? '' : 'truncate'}`}>
+                          <span className="font-mono">{p.code}</span>
+                          {p.origin && <span> · {p.origin}</span>}
+                          {p.lots.length > 0 && (
+                            <span className="text-slate-600" data-testid="price-lots">
+                              {' · '}
+                              {p.lots.map((l) => lotText(l, p.tire)).join(', ')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-semibold tabular-nums">{fmtMoney(p.priceBp)}</div>
+                        <div className={`text-xs ${p.total > 0 ? 'text-slate-600' : 'text-slate-400'}`}>
+                          Tồn: <span data-testid="price-total">{fmtQty(p.total)}</span> {p.unit ?? ''}
+                        </div>
+                      </div>
+                      <CartStepper qty={cart.qtyOf(p.id)} name={p.name} onAdd={() => toCart(p)} onSet={(q) => cart.setQty(p.id, q)} />
+                    </div>
+                    {open && (
+                      <div className="mt-2 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs" data-testid="price-detail">
+                        <div>
+                          <div className="text-slate-500">Giá BD</div>
+                          <div className="font-semibold tabular-nums">{fmtMoney(p.priceBd)}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">Giá BP</div>
+                          <div className="font-semibold tabular-nums">{fmtMoney(p.priceBp)}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">Giá VAT</div>
+                          <div className="font-semibold tabular-nums">{p.vatPrice === null ? '—' : fmtMoney(p.vatPrice)}</div>
+                        </div>
+                        {p.costPrice !== null && (
+                          <div>
+                            <div className="text-slate-500">Giá vốn</div>
+                            <div className="tabular-nums">{fmtMoney(p.costPrice)}</div>
+                          </div>
+                        )}
+                        <div className="col-span-3 flex flex-wrap gap-x-3 gap-y-1">
+                          {branches.map((b) => (
+                            <span key={b.id} className={(p.stock[b.id] ?? 0) > 0 ? 'text-slate-700' : 'text-slate-400'}>
+                              {b.code}: <b>{fmtQty(p.stock[b.id] ?? 0)}</b>
+                            </span>
+                          ))}
+                        </div>
+                        {(p.category || p.brand) && <div className="col-span-3 text-slate-500">{[p.category, p.brand, p.origin && `Xuất xứ: ${p.origin}`].filter(Boolean).join(' · ')}</div>}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+              {!data.items.length && <li className="px-4 py-12 text-center text-slate-500">Không có sản phẩm phù hợp</li>}
+            </ul>
+            <Pager page={page} pageSize={PAGE} total={data.total} onPage={setPage} />
+          </>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="m-cards w-full text-sm" data-testid="price-table">
+              <table className="w-full text-sm" data-testid="price-table">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="px-4 py-3 font-semibold">Tên hàng</th>
@@ -177,12 +303,13 @@ function PriceListView() {
                       </th>
                     ))}
                     <th className="px-3 py-3 font-semibold">Mã hàng</th>
-                    <th className="px-4 py-3 font-semibold">DOT / Lô date</th>
+                    <th className="px-3 py-3 font-semibold">DOT / Lô date</th>
+                    <th className="w-24 px-3 py-3" />
                   </tr>
                 </thead>
                 <tbody>
                   {data.items.map((p) => (
-                    <tr key={p.id} className="border-b border-slate-50 align-top last:border-0" data-testid="price-row">
+                    <tr key={p.id} className="border-b border-slate-50 align-top last:border-0 hover:bg-slate-50/60" data-testid="price-row">
                       <td className="px-4 py-2.5">
                         {can('inventory.view') ? (
                           <Link href={`/danh-muc/${p.id}`} className="font-medium hover:text-brand-600">
@@ -193,32 +320,20 @@ function PriceListView() {
                         )}
                         <div className="text-xs text-slate-500">{[p.category, p.brand, p.origin && `Xuất xứ: ${p.origin}`].filter(Boolean).join(' · ')}</div>
                       </td>
-                      <td data-label="Giá BD" className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">
-                        {fmtMoney(p.priceBd)}
-                      </td>
-                      <td data-label="Giá BP" className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">
-                        {fmtMoney(p.priceBp)}
-                      </td>
-                      <td data-label="Giá VAT" className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-slate-600">
-                        {p.vatPrice === null ? '—' : fmtMoney(p.vatPrice)}
-                      </td>
-                      {showCost && (
-                        <td data-label="Giá vốn" className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-slate-500">
-                          {p.costPrice === null ? '—' : fmtMoney(p.costPrice)}
-                        </td>
-                      )}
-                      <td data-label="Tổng kho" className={`px-3 py-2.5 text-right font-semibold tabular-nums ${p.total > 0 ? '' : 'text-slate-400'}`} data-testid="price-total">
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">{fmtMoney(p.priceBd)}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">{fmtMoney(p.priceBp)}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-slate-600">{p.vatPrice === null ? '—' : fmtMoney(p.vatPrice)}</td>
+                      {showCost && <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-slate-500">{p.costPrice === null ? '—' : fmtMoney(p.costPrice)}</td>}
+                      <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${p.total > 0 ? '' : 'text-slate-400'}`} data-testid="price-total">
                         {fmtQty(p.total)}
                       </td>
                       {branches.map((b) => (
-                        <td key={b.id} data-label={`Tồn ${b.code}`} className={`px-3 py-2.5 text-right tabular-nums ${(p.stock[b.id] ?? 0) > 0 ? '' : 'text-slate-300'}`}>
+                        <td key={b.id} className={`px-3 py-2.5 text-right tabular-nums ${(p.stock[b.id] ?? 0) > 0 ? '' : 'text-slate-300'}`}>
                           {(p.stock[b.id] ?? 0) === 0 ? '·' : fmtQty(p.stock[b.id])}
                         </td>
                       ))}
-                      <td data-label="Mã hàng" className="px-3 py-2.5 font-mono text-xs text-slate-600">
-                        {p.code}
-                      </td>
-                      <td data-label="DOT / Lô date" className="m-full px-4 py-2.5 text-xs" data-testid="price-lots">
+                      <td className="px-3 py-2.5 font-mono text-xs text-slate-600">{p.code}</td>
+                      <td className="px-3 py-2.5 text-xs" data-testid="price-lots">
                         {p.lots.length ? (
                           <div className="flex flex-wrap gap-1">
                             {p.lots.map((l, i) => (
@@ -238,11 +353,14 @@ function PriceListView() {
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
+                      <td className="px-3 py-2">
+                        <CartStepper qty={cart.qtyOf(p.id)} name={p.name} onAdd={() => toCart(p)} onSet={(q) => cart.setQty(p.id, q)} />
+                      </td>
                     </tr>
                   ))}
                   {!data.items.length && (
                     <tr>
-                      <td colSpan={7 + branches.length} className="px-5 py-12 text-center text-slate-500">
+                      <td colSpan={8 + branches.length} className="px-5 py-12 text-center text-slate-500">
                         Không có sản phẩm phù hợp
                       </td>
                     </tr>
@@ -254,6 +372,7 @@ function PriceListView() {
           </>
         )}
       </Card>
+      <QuoteCart />
     </div>
   );
 }

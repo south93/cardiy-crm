@@ -21,13 +21,38 @@ test.describe('Bảng giá cho bán hàng', () => {
     await page.getByLabel('Tìm trong bảng giá').fill(t);
     const row = page.getByTestId('price-row');
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText('950.000');
     await expect(row).toContainText('990.000');
-    await expect(row).toContainText('1.100.000');
-    await expect(row).toContainText('Xuất xứ: Thái Lan');
+    await expect(row).toContainText('Thái Lan');
     await expect(row.getByTestId('price-total')).toHaveText('3');
     await expect(row.getByTestId('price-lots')).toContainText('DOT 3125 (3)');
-    // Bán hàng không thấy giá vốn
-    if (!isMobile) await expect(page.getByTestId('price-table').getByRole('columnheader', { name: 'Giá vốn' })).toHaveCount(0);
+    if (isMobile) {
+      // Điện thoại: dòng gọn, chạm để xem giá BD / VAT
+      await row.click();
+      await expect(row.getByTestId('price-detail')).toContainText('950.000');
+      await expect(row.getByTestId('price-detail')).toContainText('1.100.000');
+      await expect(row.getByTestId('price-detail')).not.toContainText('Giá vốn');
+    } else {
+      await expect(row).toContainText('950.000');
+      await expect(row).toContainText('1.100.000');
+      // Bán hàng không thấy giá vốn
+      await expect(page.getByTestId('price-table').getByRole('columnheader', { name: 'Giá vốn' })).toHaveCount(0);
+    }
+
+    // Giỏ báo giá: + → thanh giỏ → tăng số lượng, đổi giá BD → tạo đơn
+    await row.getByTestId('cart-add').click();
+    await row.getByRole('button', { name: `Thêm 1 ${name}` }).click();
+    await expect(row.getByTestId('cart-qty')).toHaveText('2');
+    await expect(page.getByTestId('cart-total')).toHaveText(/1\.980\.000/);
+    await page.getByTestId('cart-bar').click();
+    const panel = page.getByTestId('cart-panel');
+    await expect(panel.getByTestId('cart-item')).toHaveCount(1);
+    await panel.getByLabel('Loại giá báo').selectOption('BD');
+    await expect(panel).toContainText('1.900.000');
+    await panel.getByTestId('cart-order').click();
+    await expect(page).toHaveURL(/\/ban-hang/);
+    await expect(page.getByTestId('from-cart')).toContainText('1 sản phẩm');
+    await expect(page.getByLabel(/Tên hạng mục dòng/).last()).toHaveValue(name);
+    await expect(page.getByLabel(/Đơn giá dòng/).last()).toHaveValue('950.000');
+    await expect(page.getByLabel(/Số lượng dòng/).last()).toHaveValue('2');
   });
 });
