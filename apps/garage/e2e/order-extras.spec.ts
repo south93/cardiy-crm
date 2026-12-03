@@ -20,6 +20,8 @@ test.describe('Thu cọc, dư nợ cũ, dòng thêm dưới tổng', () => {
     await page.getByLabel('Tên dòng thêm 2').fill('Giảm thêm');
     await page.getByLabel('Số tiền dòng thêm 2').fill('-265000');
     await expect(page.getByTestId('draft-total')).toHaveText('6.035.000 đ');
+    // Ô tên dòng thêm đủ rộng để gõ (không bị ô số tiền ép)
+    expect((await page.getByLabel('Tên dòng thêm 1').boundingBox())!.width).toBeGreaterThan(120);
     await expect(page.getByTestId('old-debt')).toHaveText('0 đ');
     await page.getByLabel('Hình thức cọc').selectOption({ label: 'Chuyển khoản' });
     await page.getByLabel('Tiền cọc').fill('1000000');
@@ -38,5 +40,7 @@ test.describe('Thu cọc, dư nợ cũ, dòng thêm dưới tổng', () => {
     await expect(page.getByTestId('print-old-debt')).toHaveText('0');
     await expect(page.getByTestId('print-grand-total')).toHaveText('5.035.000');
     await expect(page.getByTestId('print-customer-due')).toHaveText('5.035.000');
+    // Đơn không có bảo hiểm: không in 2 dòng tách phần bảo hiểm / phần khách
+    await expect(page.getByTestId('print-customer-pays')).toHaveCount(0);
   });
 });

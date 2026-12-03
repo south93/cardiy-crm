@@ -365,16 +365,21 @@ function ServiceSheet({ d, variant, invoice }: { d: PrintData; variant: 'lop' | 
               <td className="border-b border-r border-slate-300 px-1.5 py-1 text-right text-[13px] font-extrabold">TỔNG CỘNG</td>
               <td className="border-b border-slate-300 px-1.5 py-1 text-right text-[13px] font-extrabold">{n(o.total)}</td>
             </tr>
-            <tr>
-              <td className="border-b border-r border-slate-300 px-1.5 py-[3px] text-right">Trong đó – Bảo hiểm TT</td>
-              <td className="border-b border-slate-300 px-1.5 py-[3px] text-right">{n(o.insuranceAmount)}</td>
-            </tr>
-            <tr>
-              <td className="border-r border-slate-300 px-1.5 py-[3px] text-right font-semibold">Khách hàng thanh toán</td>
-              <td className="px-1.5 py-[3px] text-right font-bold" data-testid="print-customer-pays">
-                {n(o.customerPays)}
-              </td>
-            </tr>
+            {/* Chỉ đơn có bảo hiểm trả một phần mới cần tách phần bảo hiểm / phần khách */}
+            {!!o.insuranceAmount && (
+              <>
+                <tr>
+                  <td className="border-b border-r border-slate-300 px-1.5 py-[3px] text-right">Trong đó – Bảo hiểm TT</td>
+                  <td className="border-b border-slate-300 px-1.5 py-[3px] text-right">{n(o.insuranceAmount)}</td>
+                </tr>
+                <tr>
+                  <td className="border-r border-slate-300 px-1.5 py-[3px] text-right font-semibold">Khách hàng thanh toán</td>
+                  <td className="px-1.5 py-[3px] text-right font-bold" data-testid="print-customer-pays">
+                    {n(o.customerPays)}
+                  </td>
+                </tr>
+              </>
+            )}
             {/* Thanh toán (như phiếu AppSheet): dư nợ cũ + đơn này − đã cọc = TỔNG THANH TOÁN */}
             {[
               ['Dư nợ cũ', d.oldDebt ?? 0, 'print-old-debt'],

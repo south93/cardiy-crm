@@ -206,12 +206,19 @@ export function OrderItemsEditor({
           </div>
           {adjustments && onAdjustmentsChange && (
             <div className="space-y-1.5" data-testid="adjustments">
+              {adjustments.length > 0 && (
+                <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_2rem] gap-1.5 text-xs text-slate-500">
+                  <span>Tên dòng</span>
+                  <span className="text-right">Số tiền</span>
+                  <span />
+                </div>
+              )}
               {adjustments.map((x, i) => (
-                <div key={x.key} className="flex items-center gap-1.5">
+                <div key={x.key} className="grid grid-cols-[minmax(0,1fr)_7.5rem_2rem] items-center gap-1.5">
                   <input
                     aria-label={`Tên dòng thêm ${i + 1}`}
                     list="adjustment-labels"
-                    className={`${cell} min-w-0 flex-1`}
+                    className={cell}
                     value={x.label}
                     placeholder="VD: Phí cứu hộ"
                     maxLength={60}
@@ -220,12 +227,12 @@ export function OrderItemsEditor({
                   <input
                     aria-label={`Số tiền dòng thêm ${i + 1}`}
                     inputMode="numeric"
-                    className={`${cell} w-28 text-right`}
+                    className={`${cell} text-right`}
                     value={x.amount}
-                    placeholder="-100.000"
+                    placeholder="VD: -100.000"
                     onChange={(e) => setAdj(x.key, { amount: signedInput(parseSigned(e.target.value)) || (e.target.value.trim() === '-' ? '-' : '') })}
                   />
-                  <button type="button" aria-label={`Xoá dòng thêm ${i + 1}`} onClick={() => onAdjustmentsChange(adjustments.filter((y) => y.key !== x.key))} className="grid h-9 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                  <button type="button" aria-label={`Xoá dòng thêm ${i + 1}`} onClick={() => onAdjustmentsChange(adjustments.filter((y) => y.key !== x.key))} className="grid h-9 w-8 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
