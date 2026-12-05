@@ -21,7 +21,7 @@ describe('Danh mục sản phẩm & kho', () => {
     return p.body.stock.find((s: { branch: { id: string } }) => s.branch.id === branchId).quantity as number;
   };
   const newProduct = async (extra: Record<string, unknown> = {}) =>
-    (await request(http).post('/api/products').set(bearer(tk)).send({ name: `Lốp thử ${uniq()}`, kind: 'PHU_TUNG', unit: 'cái', salePrice: 2_000_000, costPrice: 1_500_000, ...extra }).expect(201)).body as { id: string; code: string };
+    (await request(http).post('/api/products').set(bearer(owner)).send({ name: `Lốp thử ${uniq()}`, kind: 'PHU_TUNG', unit: 'cái', salePrice: 2_000_000, costPrice: 1_500_000, ...extra }).expect(201)).body as { id: string; code: string };
 
   beforeAll(async () => {
     app = await createApp();
@@ -70,7 +70,10 @@ describe('Danh mục sản phẩm & kho', () => {
     expect(byCat.body.items[0]).toMatchObject({ vehicleMakes: ['Toyota', 'Lexus'], brand: 'Michelin', costPrice: null, salePrice: 2_000_000 });
     expect(byCat.body.items[0].category.name).toContain('Lốp xe ›');
     const asTk = await request(http).get('/api/products').query({ q: tag, categoryId: lop.id }).set(bearer(tk)).expect(200);
-    expect(asTk.body.items[0].costPrice).toBe(1_500_000);
+    // Giá vốn chỉ chủ garage / quản lý chi nhánh thấy; thủ kho không
+    expect(asTk.body.items[0].costPrice).toBeNull();
+    const asQl = await request(http).get('/api/products').query({ q: tag, categoryId: lop.id }).set(bearer(managerCn1)).expect(200);
+    expect(asQl.body.items[0].costPrice).toBe(1_500_000);
     await request(http).get('/api/products').set(bearer(tech)).expect(403);
 
     // Tháng / năm sản xuất
@@ -92,12 +95,13 @@ describe('Danh mục sản phẩm & kho', () => {
     const sup = await request(http).post('/api/suppliers').set(bearer(tk)).send({ name: `NCC Lốp ${uniq()}`, phone: '0283 999 888' }).expect(201);
     expect(sup.body.code).toMatch(/^NCC\d{4}$/);
 
-    const pn = await request(http).post('/api/stock-documents').set(bearer(tk)).send({ type: 'NHAP', branchId: cn1, supplierId: sup.body.id, refNo: 'HD-001', lines: [{ productId: p.id, quantity: '10', unitCost: 1_400_000 }] }).expect(201);
+    // Phiếu nhập có giá nhập: quản lý chi nhánh lập (thủ kho không ghi được giá)
+    const pn = await request(http).post('/api/stock-documents').set(bearer(managerCn1)).send({ type: 'NHAP', branchId: cn1, supplierId: sup.body.id, refNo: 'HD-001', lines: [{ productId: p.id, quantity: '10', unitCost: 1_400_000 }] }).expect(201);
     expect(pn.body.code).toMatch(/^PN\d{6}$/);
     const pnDoc = await request(http).get(`/api/stock-documents/${pn.body.id}`).set(bearer(tk)).expect(200);
     expect(pnDoc.body.lines[0].product).toMatchObject({ code: p.code, category: null });
     expect(await stockAt(p.id, cn1)).toBe(10);
-    const after = await request(http).get(`/api/products/${p.id}`).set(bearer(tk));
+    const after = await request(http).get(`/api/products/${p.id}`).set(bearer(managerCn1));
     expect(after.body.costPrice).toBe(1_400_000);
 
     await request(http).post('/api/stock-documents').set(bearer(tk)).send({ type: 'CHUYEN', branchId: cn1, toBranchId: cn1, lines: [{ productId: p.id, quantity: 1 }] }).expect(400);

@@ -32,7 +32,7 @@ describe('Quản lý lô, giá vốn theo dòng, KTV theo dòng, khách trả tr
     const p = (
       await request(http)
         .post('/api/products')
-        .set(bearer(tk))
+        .set(bearer(owner))
         .send({ name: `Ắc quy lô ${tag}`, kind: 'PHU_TUNG', unit: 'bình', salePrice: 2_000_000, costPrice: 1_300_000, trackLots: true })
         .expect(201)
     ).body;
@@ -47,12 +47,12 @@ describe('Quản lý lô, giá vốn theo dòng, KTV theo dòng, khách trả tr
 
     await request(http)
       .post('/api/stock-documents')
-      .set(bearer(tk))
+      .set(bearer(owner))
       .send({ type: 'NHAP', branchId: cn1, lines: [{ productId: p.id, quantity: 3, unitCost: 1_000_000, lotNo: `L1-${tag}` }] })
       .expect(201);
     await request(http)
       .post('/api/stock-documents')
-      .set(bearer(tk))
+      .set(bearer(owner))
       .send({ type: 'NHAP', branchId: cn1, lines: [{ productId: p.id, quantity: 5, unitCost: 1_200_000, lotNo: `L2-${tag}` }] })
       .expect(201);
     let d = (await product(p.id)).body;
@@ -117,7 +117,7 @@ describe('Quản lý lô, giá vốn theo dòng, KTV theo dòng, khách trả tr
     ).body;
     await request(http)
       .post('/api/stock-documents')
-      .set(bearer(tk))
+      .set(bearer(owner))
       .send({ type: 'NHAP', branchId: cn1, lines: [{ productId: p.id, quantity: 2, unitCost: 120_000, lotNo: 'BO-QUA' }] })
       .expect(201);
     const d = (await product(p.id)).body;

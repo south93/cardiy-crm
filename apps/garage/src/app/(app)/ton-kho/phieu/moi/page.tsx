@@ -62,6 +62,8 @@ function NewDoc() {
     const i = lines.findIndex((x) => x.key === l.key);
     setLines([...lines.slice(0, i + 1), { key: lineKey(), product: l.product, qty: '1', cost: l.cost }, ...lines.slice(i + 1)]);
   };
+  // Giá nhập chỉ chủ garage / quản lý ghi; người khác nhập hàng theo giá vốn hiện có
+  const costOk = can('cost.view');
   const total = lines.reduce((s, l) => s + Math.round((parseQty(l.qty) ?? 0) * parseMoney(l.cost)), 0);
 
   const submit = async (e: FormEvent) => {
@@ -84,7 +86,7 @@ function NewDoc() {
                   productId: l.product.id,
                   quantity: l.qty.replace(',', '.'),
                   ...(type === 'NHAP'
-                    ? { unitCost: parseMoney(l.cost), ...(l.lotNo?.trim() ? { lotNo: l.lotNo.trim() } : {}), ...(l.mfg?.trim() ? { mfg: l.mfg.trim() } : {}) }
+                    ? { ...(costOk ? { unitCost: parseMoney(l.cost) } : {}), ...(l.lotNo?.trim() ? { lotNo: l.lotNo.trim() } : {}), ...(l.mfg?.trim() ? { mfg: l.mfg.trim() } : {}) }
                     : {}),
                 },
           ),
@@ -169,8 +171,8 @@ function NewDoc() {
                 <th className="pb-2 font-medium">Nhóm hàng</th>
                 <th className="w-28 pb-2 text-right font-medium">Tồn hiện tại</th>
                 <th className="w-32 pb-2 text-right font-medium">{type === 'DIEU_CHINH' ? 'Số đếm thực tế' : 'Số lượng'}</th>
-                {type === 'NHAP' && <th className="w-36 pb-2 text-right font-medium">Giá nhập</th>}
-                {type === 'NHAP' && <th className="w-32 pb-2 text-right font-medium">Thành tiền</th>}
+                {type === 'NHAP' && costOk && <th className="w-36 pb-2 text-right font-medium">Giá nhập</th>}
+                {type === 'NHAP' && costOk && <th className="w-32 pb-2 text-right font-medium">Thành tiền</th>}
                 {type === 'DIEU_CHINH' && <th className="w-28 pb-2 text-right font-medium">Chênh lệch</th>}
                 <th className="w-10" />
               </tr>
@@ -222,12 +224,12 @@ function NewDoc() {
                     <td className="py-1.5 pl-2">
                       <input aria-label={`Số lượng ${l.product.name}${lotLabel}`} inputMode="decimal" className={`${cell} ${q === null && !(type === 'DIEU_CHINH' && l.qty.trim() === '0') ? 'border-rose-400' : ''}`} value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
                     </td>
-                    {type === 'NHAP' && (
+                    {type === 'NHAP' && costOk && (
                       <td className="py-1.5 pl-2">
                         <input aria-label={`Giá nhập ${l.product.name}${lotLabel}`} inputMode="numeric" className={cell} value={l.cost} onChange={(e) => set(l.key, { cost: moneyInput(parseMoney(e.target.value)) })} />
                       </td>
                     )}
-                    {type === 'NHAP' && <td className="py-1.5 text-right tabular-nums">{fmtMoney(Math.round((q ?? 0) * parseMoney(l.cost)))}</td>}
+                    {type === 'NHAP' && costOk && <td className="py-1.5 text-right tabular-nums">{fmtMoney(Math.round((q ?? 0) * parseMoney(l.cost)))}</td>}
                     {type === 'DIEU_CHINH' && <td className={`py-1.5 text-right font-medium tabular-nums ${diff < 0 ? 'text-rose-600' : diff > 0 ? 'text-mint-700' : 'text-slate-400'}`}>{diff > 0 ? '+' : ''}{fmtQty(diff)}</td>}
                     <td className="py-1.5 pl-1">
                       <button type="button" aria-label={`Bỏ ${l.product.name}${lotLabel}`} onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
@@ -247,7 +249,10 @@ function NewDoc() {
             </tbody>
           </table>
         </div>
-        {type === 'NHAP' && lines.length > 0 && (
+        {type === 'NHAP' && lines.length > 0 && !costOk && (
+          <p className="text-xs text-slate-500" data-testid="no-cost-note">Giá nhập do chủ garage / quản lý ghi. Phiếu này nhập theo giá vốn hiện có của sản phẩm.</p>
+        )}
+        {type === 'NHAP' && lines.length > 0 && costOk && (
           <div className="text-right text-base font-semibold">
             Tổng tiền nhập: <span data-testid="doc-total">{fmtMoney(total)}</span>
           </div>

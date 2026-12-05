@@ -55,12 +55,12 @@ describe('Quỹ đầu kỳ chi nhánh & công nợ phải trả nhà cung cấp
     const sup = await request(http).post('/api/suppliers').set(bearer(tk)).send({ name, phone: '0283777666', openingPayable: 5_000_000 }).expect(201);
     const p = await request(http)
       .post('/api/products')
-      .set(bearer(tk))
+      .set(bearer(owner))
       .send({ name: `Lốp NCC ${tag()}`, kind: 'PHU_TUNG', unit: 'cái', salePrice: 2_000_000, costPrice: 1_500_000 })
       .expect(201);
     await request(http)
       .post('/api/stock-documents')
-      .set(bearer(tk))
+      .set(bearer(owner)) // phiếu nhập có giá hoá đơn NCC: người có quyền giá vốn lập
       .send({ type: 'NHAP', branchId: cn1, supplierId: sup.body.id, refNo: 'HD-NCC-1', lines: [{ productId: p.body.id, quantity: '4', unitCost: 1_500_000 }] })
       .expect(201);
 

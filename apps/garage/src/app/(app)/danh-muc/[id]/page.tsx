@@ -12,7 +12,7 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtDate, fmtMoney } from '@/lib/crm';
 import { fmtLotMfg, fmtMfg, fmtQty, MOVE_KINDS, type Category } from '@/lib/inventory';
-import { fmtDateTime, moneyInput, type ItemKind } from '@/lib/orders';
+import { fmtDateTime, moneyInput, parseMoney, type ItemKind } from '@/lib/orders';
 
 interface Product {
   id: string;
@@ -137,7 +137,31 @@ function ProductDetail() {
             </div>
           )}
           {p.vatPrice !== null && <div className="text-xs text-slate-500">Giá VAT {fmtMoney(p.vatPrice)}</div>}
-          {p.costPrice !== null && <div className="text-xs text-slate-500">Giá vốn {fmtMoney(p.costPrice)}</div>}
+          {p.costPrice !== null && (
+            <div className="text-xs text-slate-500" data-testid="product-cost">
+              Giá vốn {fmtMoney(p.costPrice)}
+              {/* Quản lý chi nhánh (không có quyền sửa sản phẩm) vẫn sửa được giá vốn */}
+              {can('cost.view') && !can('inventory.manage') && p.kind === 'PHU_TUNG' && (
+                <button
+                  type="button"
+                  className="ml-1.5 text-brand-600 hover:underline"
+                  data-testid="edit-cost"
+                  onClick={async () => {
+                    const v = window.prompt('Giá vốn mới (đồng)', String(p.costPrice ?? 0));
+                    if (v === null) return;
+                    try {
+                      await api(`/products/${p.id}/cost`, { method: 'PATCH', body: { costPrice: parseMoney(v) } });
+                      await load();
+                    } catch (e) {
+                      setError(e instanceof ApiError ? e.message : 'Không lưu được giá vốn');
+                    }
+                  }}
+                >
+                  Sửa
+                </button>
+              )}
+            </div>
+          )}
         </div>
         {can('inventory.manage') && (
           <div className="flex gap-2">

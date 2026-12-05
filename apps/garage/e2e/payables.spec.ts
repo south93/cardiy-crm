@@ -9,6 +9,7 @@ test.describe('Quỹ đầu kỳ & công nợ nhà cung cấp', () => {
     const auth = async (phone: string) => ({ Authorization: `Bearer ${(await (await request.post(`${api}/api/auth/login`, { data: { phone, password: 'Cardiy2026' } })).json()).accessToken}` });
     const kt = await auth(PHONES.accountant);
     const tk = await auth(PHONES.storekeeper);
+    const own = await auth(PHONES.owner); // phiếu nhập có giá hoá đơn NCC: người có quyền giá vốn lập
     const branches = await (await request.get(`${api}/api/branches`, { headers: kt })).json();
     const cn2 = branches.find((b: { code: string }) => b.code === 'CN2');
     // Bắt đầu từ trạng thái chưa có quỹ đầu kỳ ở CN2
@@ -17,8 +18,8 @@ test.describe('Quỹ đầu kỳ & công nợ nhà cung cấp', () => {
 
     const name = `NCC Phụ Tùng ${Math.random().toString(36).slice(2, 7)}`;
     const sup = await (await request.post(`${api}/api/suppliers`, { headers: tk, data: { name, openingPayable: 3_000_000 } })).json();
-    const p = await (await request.post(`${api}/api/products`, { headers: tk, data: { name: `Má phanh ${name}`, kind: 'PHU_TUNG', unit: 'bộ', salePrice: 1_500_000, costPrice: 1_000_000 } })).json();
-    await request.post(`${api}/api/stock-documents`, { headers: tk, data: { type: 'NHAP', branchId: cn2.id, supplierId: sup.id, lines: [{ productId: p.id, quantity: '2', unitCost: 1_000_000 }] } });
+    const p = await (await request.post(`${api}/api/products`, { headers: own, data: { name: `Má phanh ${name}`, kind: 'PHU_TUNG', unit: 'bộ', salePrice: 1_500_000, costPrice: 1_000_000 } })).json();
+    await request.post(`${api}/api/stock-documents`, { headers: own, data: { type: 'NHAP', branchId: cn2.id, supplierId: sup.id, lines: [{ productId: p.id, quantity: '2', unitCost: 1_000_000 }] } });
 
     await loginUI(page, PHONES.accountant);
     await page.goto('/thu-chi');

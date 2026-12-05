@@ -19,7 +19,8 @@ test.describe('Danh mục & kho', () => {
     await form.getByLabel('Thương hiệu').fill('Michelin');
     await form.getByLabel('Đơn vị tính').fill('cái');
     await form.getByLabel('Giá bán').fill('2650000');
-    await form.getByLabel('Giá vốn').fill('2000000');
+    // Thủ kho không thấy / sửa giá vốn (chỉ chủ garage, quản lý chi nhánh)
+    await expect(form.getByLabel('Giá vốn')).toHaveCount(0);
     await form.getByLabel('Tồn tối thiểu').fill('2');
     await form.getByLabel('Tháng sản xuất').selectOption({ label: 'Tháng 9' });
     await form.getByLabel('Năm sản xuất').fill('2026');
@@ -42,8 +43,8 @@ test.describe('Danh mục & kho', () => {
     await expect(page.getByTestId('doc-line')).toContainText('Lốp xe › Lốp du lịch');
     await expect(page.getByTestId('doc-line')).toContainText('SX 09/2026');
     await page.getByLabel(`Số lượng ${name}`).fill('8');
-    await page.getByLabel(`Giá nhập ${name}`).fill('1950000');
-    await expect(page.getByTestId('doc-total')).toHaveText('15.600.000 đ');
+    await expect(page.getByLabel(`Giá nhập ${name}`)).toHaveCount(0);
+    await expect(page.getByTestId('no-cost-note')).toBeVisible();
     await page.getByTestId('save-doc').click();
     await expect(page.getByTestId('doc-code')).toHaveText(/^PN\d{6}$/);
     await expect(page.getByTestId('doc-detail-lines')).toContainText('8 cái');

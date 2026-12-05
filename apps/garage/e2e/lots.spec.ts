@@ -14,7 +14,6 @@ test.describe('Quản lý lô & KTV theo dòng', () => {
     await form.getByLabel('Tên sản phẩm / dịch vụ').fill(name);
     await form.getByLabel('Đơn vị tính').fill('can');
     await form.getByLabel('Giá bán').fill('500000');
-    await form.getByLabel('Giá vốn').fill('300000');
     await form.getByTestId('track-lots').check();
     await page.getByTestId('save-product').click();
     await expect(page.getByTestId('product-name')).toHaveText(name);
@@ -26,7 +25,6 @@ test.describe('Quản lý lô & KTV theo dòng', () => {
     await page.getByLabel('Thêm hàng vào phiếu').fill(t);
     await page.getByTestId('product-results').getByText(name).click();
     await page.getByLabel(`Số lượng ${name}`).fill('6');
-    await page.getByLabel(`Giá nhập ${name}`).fill('280000');
     await page.getByLabel(`Số lô ${name}`).fill(`LO-${t}`);
     await page.getByTestId('save-doc').click();
     await expect(page.getByTestId('doc-code')).toHaveText(/^PN\d{6}$/);

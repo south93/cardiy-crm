@@ -357,7 +357,7 @@ function Catalog() {
             initial={emptyProduct(cat)}
             categories={cats}
             submitLabel="Thêm sản phẩm"
-            showCost={can('inventory.manage')}
+            showCost={can('cost.view')}
             onCancel={() => setOpen(false)}
             onSubmit={async (v) => {
               const r = await api<{ id: string }>('/products', { body: productPayload(v) });

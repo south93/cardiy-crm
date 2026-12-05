@@ -119,8 +119,8 @@ export interface BranchComparisonItem {
   name: string;
   ordersDelivered: number;
   roRevenue: number;
-  partsCost: number;
-  grossProfit: number;
+  partsCost: number | null;
+  grossProfit: number | null;
   marginPct: number | null;
   collected: number;
   expense: number;
@@ -147,7 +147,7 @@ export interface GarageReportResponse {
   branches: { id: string; code: string; name: string }[];
   summary: {
     roRevenue: number;
-    grossProfit: number;
+    grossProfit: number | null;
     marginPct: number | null;
     ordersDelivered: number;
     slaOnTimePct: number | null;
@@ -163,7 +163,7 @@ export interface GarageReportResponse {
   technicians: TechnicianKpiItem[];
   inventory: {
     activeParts: number;
-    stockCostValue: number;
+    stockCostValue: number | null;
     lowStockCount: number;
     lowStockItems: {
       code: string;

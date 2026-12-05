@@ -63,6 +63,7 @@ export const PERMISSIONS = [
   P('payment.collect', 'Lệnh sửa chữa', 'Thu tiền khách cho đơn hàng'),
   P('inventory.view', 'Kho hàng', 'Xem tồn kho'),
   P('inventory.manage', 'Kho hàng', 'Nhập / xuất / chuyển kho'),
+  P('cost.view', 'Kho hàng', 'Xem & sửa giá vốn / giá nhập, lãi gộp'),
   P('inventory.adjust.approve', 'Kho hàng', 'Duyệt điều chỉnh kiểm kê'),
   P('purchase.manage', 'Kho hàng', 'Đặt hàng nhà cung cấp'),
   P('purchase.approve', 'Kho hàng', 'Duyệt đơn nhập hàng'),
@@ -124,7 +125,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
   { code: 'CG', name: 'Chủ garage', scope: 'TENANT', require2fa: true, permissions: TENANT_ALL },
   {
     code: 'QL', name: 'Quản lý chi nhánh', scope: 'TENANT', require2fa: true,
-    permissions: ['dashboard.view', 'customer.view', 'customer.manage', 'vehicle.view', 'vehicle.manage', 'booking.view', 'booking.manage', 'ro.view', 'ro.manage', 'ro.approve', 'ro.task.update', 'quote.manage', 'payment.collect', 'inventory.view', 'inventory.adjust.approve', 'purchase.approve', 'finance.view', 'staff.view', 'staff.manage', 'shop.manage', 'order_request.manage', 'promotion.manage', 'sos.manage', 'sos.handle', 'rental.view', 'rental.manage', 'used_car.manage', 'used_car.appraise', 'marketing.manage', 'ai.use', 'report.view', 'audit.view', 'file.upload'],
+    permissions: ['dashboard.view', 'customer.view', 'customer.manage', 'vehicle.view', 'vehicle.manage', 'booking.view', 'booking.manage', 'ro.view', 'ro.manage', 'ro.approve', 'ro.task.update', 'quote.manage', 'payment.collect', 'inventory.view', 'inventory.adjust.approve', 'purchase.approve', 'cost.view', 'finance.view', 'staff.view', 'staff.manage', 'shop.manage', 'order_request.manage', 'promotion.manage', 'sos.manage', 'sos.handle', 'rental.view', 'rental.manage', 'used_car.manage', 'used_car.appraise', 'marketing.manage', 'ai.use', 'report.view', 'audit.view', 'file.upload'],
   },
   {
     code: 'BH', name: 'Bán hàng / Cố vấn dịch vụ', scope: 'TENANT', require2fa: false,

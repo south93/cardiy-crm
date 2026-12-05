@@ -58,7 +58,7 @@ function DocDetail() {
               { header: 'Nhóm hàng', value: (l) => l.product.category ?? '' },
               { header: 'Đơn vị', value: (l) => l.product.unit ?? '' },
               { header: d.type === 'DIEU_CHINH' ? 'Chênh lệch' : 'Số lượng', value: (l) => (d.type === 'DIEU_CHINH' ? l.delta : l.quantity) },
-              ...(d.type === 'NHAP'
+              ...(d.type === 'NHAP' && d.total !== null
                 ? [
                     { header: 'Giá nhập', value: (l: Doc['lines'][number]) => l.unitCost },
                     { header: 'Thành tiền', value: (l: Doc['lines'][number]) => (l.unitCost === null ? null : Math.round(l.quantity * l.unitCost)) },
@@ -88,8 +88,8 @@ function DocDetail() {
               <th className="py-2 font-medium">Tên hàng</th>
               <th className="py-2 font-medium">Nhóm hàng</th>
               <th className="py-2 text-right font-medium">{d.type === 'DIEU_CHINH' ? 'Chênh lệch' : 'Số lượng'}</th>
-              {d.type === 'NHAP' && <th className="py-2 text-right font-medium">Giá nhập</th>}
-              {d.type === 'NHAP' && <th className="py-2 text-right font-medium">Thành tiền</th>}
+              {d.type === 'NHAP' && d.total !== null && <th className="py-2 text-right font-medium">Giá nhập</th>}
+              {d.type === 'NHAP' && d.total !== null && <th className="py-2 text-right font-medium">Thành tiền</th>}
               <th className="py-2 text-right font-medium">{d.type === 'CHUYEN' ? 'Tồn kho chuyển sau phiếu' : 'Tồn sau phiếu'}</th>
             </tr>
           </thead>
@@ -108,8 +108,8 @@ function DocDetail() {
                   {d.type === 'DIEU_CHINH' && l.delta > 0 ? '+' : ''}
                   {fmtQty(d.type === 'DIEU_CHINH' ? l.delta : l.quantity)} {l.product.unit}
                 </td>
-                {d.type === 'NHAP' && <td className="py-2 text-right tabular-nums">{l.unitCost === null ? '—' : fmtMoney(l.unitCost)}</td>}
-                {d.type === 'NHAP' && <td className="py-2 text-right tabular-nums">{l.unitCost === null ? '—' : fmtMoney(Math.round(l.quantity * l.unitCost))}</td>}
+                {d.type === 'NHAP' && d.total !== null && <td className="py-2 text-right tabular-nums">{l.unitCost === null ? '—' : fmtMoney(l.unitCost)}</td>}
+                {d.type === 'NHAP' && d.total !== null && <td className="py-2 text-right tabular-nums">{l.unitCost === null ? '—' : fmtMoney(Math.round(l.quantity * l.unitCost))}</td>}
                 <td className="py-2 text-right tabular-nums">{fmtQty(l.balance)}</td>
               </tr>
             ))}

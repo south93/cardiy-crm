@@ -109,8 +109,9 @@ export class InventoryService {
     return out;
   }
 
+  /** Giá vốn / giá nhập: chỉ người có quyền cost.view (chủ garage, quản lý chi nhánh) xem và sửa */
   private seesCost(a: Access) {
-    return a.permissions.includes('inventory.manage') || a.permissions.includes('finance.view');
+    return a.permissions.includes('cost.view');
   }
 
   private branchIds(a: Access, branches: { id: string }[]) {
@@ -332,7 +333,7 @@ export class InventoryService {
           salePrice: BigInt(dto.salePrice),
           salePriceBd: dto.salePriceBd == null ? null : BigInt(dto.salePriceBd),
           vatPrice: dto.vatPrice == null ? null : BigInt(dto.vatPrice),
-          costPrice: BigInt(dto.costPrice ?? 0),
+          costPrice: BigInt(this.seesCost(a) ? (dto.costPrice ?? 0) : 0),
           vehicleMakes,
           minStock: dto.minStock == null ? null : new Prisma.Decimal(dto.minStock),
           mfgMonth: dto.mfgMonth ?? null,
@@ -382,7 +383,8 @@ export class InventoryService {
           ...(dto.salePrice !== undefined ? { salePrice: BigInt(dto.salePrice) } : {}),
           ...(dto.salePriceBd !== undefined ? { salePriceBd: dto.salePriceBd === null ? null : BigInt(dto.salePriceBd) } : {}),
           ...(dto.vatPrice !== undefined ? { vatPrice: dto.vatPrice === null ? null : BigInt(dto.vatPrice) } : {}),
-          ...(dto.costPrice !== undefined ? { costPrice: BigInt(dto.costPrice) } : {}),
+          // Không có quyền giá vốn: bỏ qua giá vốn gửi lên (không xem được thì không sửa)
+          ...(dto.costPrice !== undefined && this.seesCost(a) ? { costPrice: BigInt(dto.costPrice) } : {}),
           ...(dto.minStock !== undefined ? { minStock: dto.minStock === null ? null : new Prisma.Decimal(dto.minStock) } : {}),
           ...(dto.mfgMonth !== undefined ? { mfgMonth: dto.mfgMonth } : {}),
           ...(dto.mfgYear !== undefined ? { mfgYear: dto.mfgYear } : {}),
@@ -395,6 +397,17 @@ export class InventoryService {
     });
     await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'product.updated', entity: 'product', entityId: id, before: { name: before.name, salePrice: Number(before.salePrice) }, after: dto as Prisma.InputJsonValue, ip });
     return { status: 'ok' };
+  }
+
+  /** Sửa riêng giá vốn (quản lý chi nhánh không có quyền sửa sản phẩm vẫn sửa được giá vốn) */
+  async setCost(a: Access, id: string, costPrice: number, ip?: string) {
+    if (!this.seesCost(a)) throw new ForbiddenException('Chỉ chủ garage / quản lý xem và sửa được giá vốn');
+    const p = await this.prisma.product.findFirst({ where: { id, tenantId: a.tenantId, deletedAt: null } });
+    if (!p) throw new NotFoundException('Không tìm thấy sản phẩm');
+    if (p.kind === 'DICH_VU' && costPrice) throw new BadRequestException('Dịch vụ không có giá vốn');
+    await this.prisma.product.update({ where: { id }, data: { costPrice: BigInt(costPrice) } });
+    await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'product.cost', entity: 'product', entityId: id, before: { costPrice: Number(p.costPrice) }, after: { costPrice }, ip });
+    return { costPrice };
   }
 
   async remove(a: Access, id: string, ip?: string) {
@@ -725,7 +738,8 @@ export class InventoryService {
       fileName: Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200),
       summary: result.summary,
       branches: branches.filter((b) => result.lines.some((l) => l.branchId === b.id)),
-      lines: result.lines,
+      // Giá nhập trong file chỉ hiện / dùng cho người có quyền giá vốn
+      lines: this.seesCost(a) ? result.lines : result.lines.map((l) => ({ ...l, unitCost: null })),
       issues: result.issues.slice(0, 300),
       totalIssues: result.issues.length,
     };
@@ -735,7 +749,9 @@ export class InventoryService {
 
   async createDocument(a: Access, dto: DocInput, ip?: string) {
     const need = dto.type === 'DIEU_CHINH' ? 'inventory.adjust.approve' : 'inventory.manage';
-    if (!AccessService.has(a, need)) throw new ForbiddenException(dto.type === 'DIEU_CHINH' ? 'Điều chỉnh tồn cần Quản lý / Chủ garage duyệt' : 'Bạn không có quyền nhập / chuyển kho');
+    // Phiếu nhập có giá nhập: người có quyền giá vốn (quản lý chi nhánh) cũng lập được, trong chi nhánh của mình
+    const allowed = AccessService.has(a, need) || (dto.type === 'NHAP' && this.seesCost(a));
+    if (!allowed) throw new ForbiddenException(dto.type === 'DIEU_CHINH' ? 'Điều chỉnh tồn cần Quản lý / Chủ garage duyệt' : 'Bạn không có quyền nhập / chuyển kho');
     if (!AccessService.canAccessBranch(a, dto.branchId)) throw new ForbiddenException('Bạn không làm việc ở chi nhánh này');
     if (!dto.lines.length) throw new BadRequestException('Phiếu chưa có dòng hàng nào');
     // Phiếu nhập: một sản phẩm được nhiều dòng (mỗi dòng một lô, VD lốp nhiều mã DOT)
@@ -761,7 +777,8 @@ export class InventoryService {
         if (p.kind === 'DICH_VU') throw new BadRequestException(`Dòng ${i + 1} (${p.name}): dịch vụ không có tồn kho`);
         const qty = dto.type === 'DIEU_CHINH' ? qtyOf(l.countedQty, true) : qtyOf(l.quantity);
         if (!qty) throw new BadRequestException(`Dòng ${i + 1} (${p.name}): số lượng không hợp lệ`);
-        const unitCost = dto.type === 'NHAP' ? (l.unitCost ?? Number(p.costPrice)) : null;
+        // Giá nhập chỉ người có quyền giá vốn ghi; người khác nhập hàng theo giá vốn hiện tại
+        const unitCost = dto.type === 'NHAP' ? (this.seesCost(a) ? (l.unitCost ?? Number(p.costPrice)) : Number(p.costPrice)) : null;
         if (dto.type !== 'NHAP') return { p, qty, unitCost, lotNo: null, mfg: null };
         // Lô date: lốp theo tuần/năm (DOT), hàng khác theo ngày hoặc tháng/năm
         const tire = isTireProduct({ name: p.name, category: p.category?.name, parentCategory: p.category?.parent?.name });
