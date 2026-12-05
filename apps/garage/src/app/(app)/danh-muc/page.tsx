@@ -1,13 +1,14 @@
 'use client';
 
-import { Badge, Button, Card, Dialog, Input, Select, Spinner } from '@cardiy/ui';
-import { ChevronDown, FileUp, FolderPlus, ListTree, Plus, Search } from 'lucide-react';
+import { Alert, Badge, Button, Card, Dialog, Input, Select, Spinner } from '@cardiy/ui';
+import { CaseSensitive, ChevronDown, FileUp, FolderPlus, ListTree, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { ExportButton } from '@/components/export-button';
 import { Pager } from '@/components/pager';
 import { ProductForm, emptyProduct, productPayload } from '@/components/product-form';
+import { ProductNameNormalize } from '@/components/product-name-normalize';
 import { RequirePermission } from '@/components/require-permission';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -30,6 +31,11 @@ function Catalog() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Paged<ProductRow> | null>(null);
   const [open, setOpen] = useState(false);
+  // Chọn nhiều để xoá hàng loạt; chuẩn hoá tên
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [normOpen, setNormOpen] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'mint' | 'peach'; text: string } | null>(null);
+  const [reload, setReload] = useState(0);
   // Điện thoại: danh mục thu gọn mặc định, bấm để mở
   const [catsOpen, setCatsOpen] = useState(false);
   const [catDialog, setCatDialog] = useState<{ parentId: string | null } | null>(null);
@@ -58,7 +64,32 @@ function Catalog() {
     if (!branchId) return;
     const t = setTimeout(() => api<Paged<ProductRow>>(buildQuery(page, 25)).then(setData), q ? 250 : 0);
     return () => clearTimeout(t);
-  }, [buildQuery, page, branchId, q]);
+  }, [buildQuery, page, branchId, q, reload]);
+
+  const manage = can('inventory.manage');
+  const toggle = (id: string) =>
+    setSelected((cur) => {
+      const n = new Set(cur);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  /** Xoá nhiều sản phẩm (sản phẩm còn tồn được giữ lại, báo lý do) */
+  const removeMany = async (ids: string[], label: string) => {
+    if (!ids.length || !window.confirm(`Xoá ${label}? Sản phẩm còn tồn kho sẽ được giữ lại.`)) return;
+    try {
+      const r = await api<{ deleted: number; skipped: { code: string; name: string; reason: string }[] }>('/products/bulk-delete', { body: { ids } });
+      setNotice({
+        tone: r.skipped.length ? 'peach' : 'mint',
+        text: `Đã xoá ${r.deleted} sản phẩm.` + (r.skipped.length ? ` Giữ lại ${r.skipped.length} (còn tồn kho): ${r.skipped.slice(0, 5).map((x) => x.code).join(', ')}${r.skipped.length > 5 ? '…' : ''}` : ''),
+      });
+      setSelected(new Set());
+      setReload((x) => x + 1);
+      void loadCats();
+    } catch (e) {
+      setNotice({ tone: 'peach', text: e instanceof ApiError ? e.message : 'Không xoá được' });
+    }
+  };
 
   const pickCat = (id: string) => (setCat(id), setPage(1), setCatsOpen(false));
   const total = cats?.reduce((s, c) => s + c.count, 0) ?? 0;
@@ -167,6 +198,12 @@ function Catalog() {
               { header: 'Trạng thái', value: (p) => (p.active ? 'Đang bán' : 'Ngừng bán') },
             ]}
           />
+          {manage && (
+            <Button variant="outline" onClick={() => setNormOpen(true)} data-testid="open-normalize">
+              <CaseSensitive className="h-4 w-4" />
+              Chuẩn hoá tên
+            </Button>
+          )}
           {can('inventory.manage') && (
             <Link href="/danh-muc/nhap" className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" data-testid="open-product-import">
               <FileUp className="h-4 w-4" />
@@ -181,6 +218,27 @@ function Catalog() {
           )}
         </div>
 
+        {notice && (
+          <Alert tone={notice.tone}>
+            <span data-testid="catalog-notice">{notice.text}</span>
+          </Alert>
+        )}
+        {manage && selected.size > 0 && (
+          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-600 px-4 py-2.5 text-sm text-white shadow" data-testid="bulk-bar">
+            <span className="font-medium">Đã chọn {selected.size}</span>
+            <button type="button" className="underline-offset-2 hover:underline" onClick={() => setSelected(new Set([...selected, ...(data?.items.map((p) => p.id) ?? [])]))}>
+              Chọn cả trang
+            </button>
+            <button type="button" className="underline-offset-2 hover:underline" onClick={() => setSelected(new Set())}>
+              Bỏ chọn
+            </button>
+            <div className="flex-1" />
+            <Button variant="outline" className="border-white/40 bg-white text-rose-600 hover:bg-rose-50" onClick={() => void removeMany([...selected], `${selected.size} sản phẩm đã chọn`)} data-testid="bulk-delete">
+              <Trash2 className="h-4 w-4" />
+              Xoá đã chọn
+            </Button>
+          </div>
+        )}
         <Card className="overflow-hidden">
           {!data ? (
             <div className="grid place-items-center p-10">
@@ -205,6 +263,17 @@ function Catalog() {
                       <tr key={p.id} onClick={() => router.push(`/danh-muc/${p.id}`)} className={`cursor-pointer border-b border-slate-50 last:border-0 hover:bg-white/70 ${p.active ? '' : 'opacity-50'}`} data-testid="product-row">
                         <td className="px-5 py-3">
                           <div className="flex items-start gap-3">
+                          {manage && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Chọn ${p.name}`}
+                              checked={selected.has(p.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={() => toggle(p.id)}
+                              className="mt-3 h-4 w-4 shrink-0 accent-brand-600"
+                              data-testid="select-product"
+                            />
+                          )}
                           {p.imageUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={p.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-slate-100 object-cover" data-testid="product-thumb" />
@@ -224,6 +293,18 @@ function Catalog() {
                             {!p.active && ' · Ngừng bán'}
                           </div>
                           </div>
+                          {manage && (
+                            <button
+                              type="button"
+                              aria-label={`Xoá ${p.name}`}
+                              title="Xoá nhanh"
+                              onClick={(e) => (e.stopPropagation(), void removeMany([p.id], `"${p.name}"`))}
+                              className="ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                              data-testid="quick-delete"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
                           </div>
                         </td>
                         <td data-label="Nhóm" className="px-3 py-3 text-slate-600">{p.category?.name ?? '—'}</td>
@@ -264,6 +345,12 @@ function Catalog() {
         </Card>
       </div>
 
+      <ProductNameNormalize
+        open={normOpen}
+        onClose={() => setNormOpen(false)}
+        categoryId={cat || undefined}
+        onDone={(n) => (setNotice({ tone: 'mint', text: `Đã chuẩn hoá tên ${n} sản phẩm.` }), setReload((x) => x + 1))}
+      />
       <Dialog open={open} onClose={() => setOpen(false)} title="Thêm sản phẩm / dịch vụ" wide>
         {open && cats && (
           <ProductForm

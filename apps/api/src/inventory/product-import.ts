@@ -1,6 +1,6 @@
-import { BadRequestException, ConflictException, Controller, Get, Header, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, ConflictException, Controller, Get, Header, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { searchKey } from '@cardiy/shared';
+import { normalizeProductName, searchKey } from '@cardiy/shared';
 import { Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import type { Request } from 'express';
@@ -59,7 +59,7 @@ export class ProductImportService {
     private readonly audit: AuditService,
   ) {}
 
-  async preview(a: Access, file: { buffer: Buffer; originalname: string } | undefined, ip?: string) {
+  async preview(a: Access, file: { buffer: Buffer; originalname: string } | undefined, ip?: string, normalize = false) {
     if (!file?.buffer?.length) throw new BadRequestException('Chưa chọn file');
     const wb = new ExcelJS.Workbook();
     try {
@@ -86,6 +86,18 @@ export class ProductImportService {
       lots,
     );
     if (!plan.products.length) throw new BadRequestException('File không có sản phẩm nào nhập được');
+    // Chuẩn hoá tên (viết hoa chữ đầu, giữ size / mã / hãng) khi người dùng chọn
+    let normalized = 0;
+    if (normalize) {
+      for (const p of plan.products) {
+        const next = normalizeProductName(p.name, p.brand);
+        if (next && next !== p.name) {
+          p.name = next;
+          normalized++;
+        }
+      }
+    }
+    (summary as unknown as Record<string, number>).normalizedNames = normalized;
     const name = Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200);
     const batch = await this.prisma.importBatch.create({
       data: {
@@ -253,8 +265,8 @@ export class ProductImportController {
   @RequirePermissions('inventory.manage')
   @Post('preview')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 30 * 1024 * 1024, files: 1 } }))
-  preview(@CurrentAuth() auth: RequestAuth, @UploadedFile() file: { buffer: Buffer; originalname: string } | undefined, @Req() req: Request) {
-    return this.svc.preview(auth.access, file, clientIp(req));
+  preview(@CurrentAuth() auth: RequestAuth, @UploadedFile() file: { buffer: Buffer; originalname: string } | undefined, @Req() req: Request, @Query('chuanHoaTen') normalize?: string) {
+    return this.svc.preview(auth.access, file, clientIp(req), normalize === '1' || normalize === 'true');
   }
 
   @RequirePermissions('inventory.manage')

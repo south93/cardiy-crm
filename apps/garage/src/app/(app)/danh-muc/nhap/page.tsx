@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Badge, Button, Card, CardTitle, Spinner } from '@cardiy/ui';
+import { Alert, Badge, Button, Card, CardTitle, Checkbox, Spinner } from '@cardiy/ui';
 import { CheckCircle2, ChevronLeft, Download, FileUp, Info, TriangleAlert, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
@@ -16,6 +16,7 @@ interface Summary {
   updatedProducts: number;
   services: number;
   noPrice: number;
+  normalizedNames?: number;
   duplicates: number;
   skipped: number;
   groups: number;
@@ -82,6 +83,8 @@ function ProductImport() {
   const [result, setResult] = useState<Result | null>(null);
   const [filter, setFilter] = useState<'all' | Issue['level']>('all');
 
+  // Chuẩn hoá tên: viết hoa chữ đầu, giữ size / mã / hãng
+  const [normalize, setNormalize] = useState(true);
   const upload = async (file: File) => {
     setError(null);
     setPreview(null);
@@ -90,7 +93,7 @@ function ProductImport() {
     try {
       const form = new FormData();
       form.append('file', file);
-      setPreview(await api<Preview>('/products/import/preview', { form }));
+      setPreview(await api<Preview>(`/products/import/preview${normalize ? '?chuanHoaTen=1' : ''}`, { form }));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Không đọc được file');
     } finally {
@@ -163,6 +166,7 @@ function ProductImport() {
             {busy && !preview ? <Spinner /> : <FileUp className="h-4 w-4" />}
             {busy && !preview ? 'Đang đọc file…' : 'Chọn file Excel'}
           </Button>
+          <Checkbox checked={normalize} onChange={(e) => setNormalize(e.target.checked)} label="Chuẩn hoá tên (viết hoa chữ đầu, giữ size / mã / hãng)" data-testid="import-normalize" />
           {preview && <span className="text-sm text-slate-500">{preview.fileName}</span>}
         </div>
       </Card>
@@ -202,6 +206,7 @@ function ProductImport() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="product-import-summary">
             <Stat label="Sản phẩm nhập được" value={s.products} />
             <Stat label="Sản phẩm mới" value={s.newProducts} tone="text-mint-700" />
+            {!!s.normalizedNames && <Stat label="Tên đã chuẩn hoá" value={s.normalizedNames} tone="text-sky-700" />}
             <Stat label="Đã có (cập nhật theo mã)" value={s.updatedProducts} tone="text-sky-700" />
             <Stat label="Trong đó dịch vụ" value={s.services} />
             <Stat label="Chưa có giá bán (bổ sung sau)" value={s.noPrice} tone="text-peach-700" />

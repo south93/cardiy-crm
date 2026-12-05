@@ -9,3 +9,4 @@ export * from './html';
 
 export * from './host-routing';
 export * from './origin';
+export * from './product-name';
