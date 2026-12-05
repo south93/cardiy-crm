@@ -113,6 +113,31 @@ export class InventoryController {
     return this.inv.renameCategory(auth.access, id, dto.name);
   }
 
+  // Chuẩn hoá tên / xoá hàng loạt (khai báo trước products/:id)
+  @RequirePermissions('inventory.manage')
+  @Get('products/name-suggestions')
+  nameSuggestions(@CurrentAuth() auth: RequestAuth, @Query(new ZodPipe(z.object({ categoryId: z.string().uuid().optional() }))) q: { categoryId?: string }) {
+    return this.inv.nameSuggestions(auth.access, q);
+  }
+
+  @RequirePermissions('inventory.manage')
+  @Post('products/rename')
+  @HttpCode(200)
+  renameMany(
+    @CurrentAuth() auth: RequestAuth,
+    @Body(new ZodPipe(z.object({ items: z.array(z.object({ id: z.string().uuid(), name: z.string().trim().min(1, 'Tên sản phẩm trống').max(200) })).min(1).max(3000) }))) dto: { items: { id: string; name: string }[] },
+    @Req() req: Request,
+  ) {
+    return this.inv.renameMany(auth.access, dto.items, clientIp(req));
+  }
+
+  @RequirePermissions('inventory.manage')
+  @Post('products/bulk-delete')
+  @HttpCode(200)
+  removeMany(@CurrentAuth() auth: RequestAuth, @Body(new ZodPipe(z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }))) dto: { ids: string[] }, @Req() req: Request) {
+    return this.inv.removeMany(auth.access, dto.ids, clientIp(req));
+  }
+
   // Sản phẩm
   @RequirePermissions('inventory.view')
   @Get('products')

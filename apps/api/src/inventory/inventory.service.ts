@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { normalizeOrigin, originFromName, searchKey } from '@cardiy/shared';
+import { normalizeOrigin, normalizeProductName, originFromName, searchKey } from '@cardiy/shared';
 import { Prisma, type OrderItemKind, type StockDocType } from '@prisma/client';
 import { AccessService, type Access } from '../auth/access.service';
 import { AuditService } from '../audit/audit.service';
@@ -404,6 +404,55 @@ export class InventoryService {
     await this.prisma.product.update({ where: { id }, data: { deletedAt: new Date(), code: `${p.code}#xoa-${Date.now()}` } });
     await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'product.deleted', entity: 'product', entityId: id, before: { code: p.code, name: p.name }, ip });
     return { status: 'ok' };
+  }
+
+  // ---------------- Chuẩn hoá tên / xoá hàng loạt ----------------
+
+  /** Sản phẩm có tên chưa chuẩn (viết hoa lẫn lộn) kèm tên gợi ý: viết hoa chữ đầu, giữ size / mã / hãng */
+  async nameSuggestions(a: Access, q: { categoryId?: string }) {
+    let categoryIds: string[] | undefined;
+    if (q.categoryId) categoryIds = [q.categoryId, ...(await this.prisma.productCategory.findMany({ where: { tenantId: a.tenantId, parentId: q.categoryId }, select: { id: true } })).map((c) => c.id)];
+    const rows = await this.prisma.product.findMany({
+      where: { tenantId: a.tenantId, deletedAt: null, ...(categoryIds ? { categoryId: { in: categoryIds } } : {}) },
+      select: { id: true, code: true, name: true, brand: true },
+      orderBy: { name: 'asc' },
+    });
+    const items = rows.map((p) => ({ id: p.id, code: p.code, name: p.name, suggested: normalizeProductName(p.name, p.brand) })).filter((p) => p.suggested && p.suggested !== p.name);
+    return { total: rows.length, changes: items.length, items: items.slice(0, 3000) };
+  }
+
+  /** Đổi tên nhiều sản phẩm một lần (sau khi xem gợi ý chuẩn hoá) */
+  async renameMany(a: Access, items: { id: string; name: string }[], ip?: string) {
+    const byId = new Map(items.map((i) => [i.id, i.name.replace(/\s+/g, ' ').trim()]));
+    const rows = await this.prisma.product.findMany({ where: { id: { in: [...byId.keys()] }, tenantId: a.tenantId, deletedAt: null }, select: { id: true, code: true, name: true, brand: true, vehicleMakes: true } });
+    const changed = rows.filter((p) => byId.get(p.id) && byId.get(p.id) !== p.name);
+    for (let i = 0; i < changed.length; i += 200) {
+      await this.prisma.$transaction(
+        changed.slice(i, i + 200).map((p) => {
+          const name = byId.get(p.id)!;
+          return this.prisma.product.update({ where: { id: p.id }, data: { name, searchText: this.productSearch({ code: p.code, name, brand: p.brand, vehicleMakes: p.vehicleMakes }) } });
+        }),
+      );
+    }
+    await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'product.renamed_bulk', entity: 'product', after: { count: changed.length, sample: changed.slice(0, 20).map((p) => ({ code: p.code, from: p.name, to: byId.get(p.id) })) }, ip });
+    return { renamed: changed.length };
+  }
+
+  /** Xoá nhiều sản phẩm: cùng điều kiện như xoá từng cái (còn tồn thì không xoá, báo lý do) */
+  async removeMany(a: Access, ids: string[], ip?: string) {
+    const rows = await this.prisma.product.findMany({ where: { id: { in: ids }, tenantId: a.tenantId, deletedAt: null }, include: { stock: true } });
+    const skipped: { id: string; code: string; name: string; reason: string }[] = [];
+    const ok = rows.filter((p) => {
+      if (p.stock.some((x) => !x.quantity.isZero())) {
+        skipped.push({ id: p.id, code: p.code, name: p.name, reason: 'Còn tồn kho: điều chỉnh tồn về 0 hoặc ngừng bán' });
+        return false;
+      }
+      return true;
+    });
+    const now = Date.now();
+    await this.prisma.$transaction(ok.map((p) => this.prisma.product.update({ where: { id: p.id }, data: { deletedAt: new Date(now), code: `${p.code}#xoa-${now}` } })));
+    if (ok.length) await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'product.deleted_bulk', entity: 'product', before: { count: ok.length, codes: ok.slice(0, 50).map((p) => p.code) }, ip });
+    return { deleted: ok.length, skipped };
   }
 
   async makes(a: Access) {
