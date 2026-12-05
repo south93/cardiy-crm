@@ -126,7 +126,7 @@ export class ProductImportService {
       fileName: b.fileName,
       summary: b.summary,
       groups: plan?.groups ?? [],
-      sample: plan?.products.slice(0, 20).map(({ existingId: _e, ...p }) => p) ?? [],
+      sample: plan?.products.slice(0, 20).map(({ existingId: _e, costPrice, ...p }) => ({ ...p, costPrice: a.permissions.includes('cost.view') ? costPrice : null })) ?? [],
       issues: issues.slice(0, ISSUE_PREVIEW),
       totalIssues: issues.length,
       createdAt: b.createdAt,
@@ -200,7 +200,8 @@ export class ProductImportService {
           salePrice: BigInt(p.salePrice),
           salePriceBd: p.salePriceBd === null ? null : BigInt(p.salePriceBd),
           vatPrice: p.vatPrice === null ? null : BigInt(p.vatPrice),
-          ...(p.costPrice ? { costPrice: BigInt(p.costPrice) } : {}),
+          // Giá vốn trong file chỉ ghi khi người nhập có quyền giá vốn
+          ...(p.costPrice && a.permissions.includes('cost.view') ? { costPrice: BigInt(p.costPrice) } : {}),
           minStock: p.minStock === null ? null : new Prisma.Decimal(p.minStock),
           categoryId: categoryOf(p),
           searchText: searchKey(p.code, p.name, p.brand),

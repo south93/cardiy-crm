@@ -397,14 +397,16 @@ export class ReportsService {
     ).length;
     const totCollected = branchRows.reduce((s, b) => s + b.collected, 0);
     const totExpense = branchRows.reduce((s, b) => s + b.expense, 0);
+    // Giá vốn / lãi gộp / giá trị tồn theo giá vốn: chỉ chủ garage, quản lý chi nhánh (quyền cost.view)
+    const cost = a.permissions.includes('cost.view');
 
     return {
       period: { from: range.from, to: range.to },
       branches: allowedBranches,
       summary: {
         roRevenue: totRoRev,
-        grossProfit: totGm.grossProfit,
-        marginPct: totGm.marginPct,
+        grossProfit: cost ? totGm.grossProfit : null,
+        marginPct: cost ? totGm.marginPct : null,
         ordersDelivered: totOrders,
         slaOnTimePct: computeSlaRate(totalOnTime, totOrders),
         overdueOpen: branchRows.reduce((s, b) => s + b.overdueOpen, 0),
@@ -415,11 +417,11 @@ export class ReportsService {
         appraisalRevenue: branchRows.reduce((s, b) => s + b.appraisalRevenue, 0),
         returningRatePct: retention.returningRatePct,
       },
-      branchComparison,
+      branchComparison: cost ? branchComparison : branchComparison.map((b) => ({ ...b, partsCost: null, grossProfit: null, marginPct: null })),
       technicians,
       inventory: {
         activeParts: productsWithStock.length,
-        stockCostValue,
+        stockCostValue: cost ? stockCostValue : null,
         lowStockCount: lowStockItems.length,
         lowStockItems: lowStockItems.slice(0, 30),
       },

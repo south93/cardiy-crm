@@ -169,6 +169,13 @@ export class InventoryController {
     return this.inv.update(auth.access, id, dto, clientIp(req));
   }
 
+  // Giá vốn: quyền riêng (chủ garage, quản lý chi nhánh)
+  @RequirePermissions('cost.view')
+  @Patch('products/:id/cost')
+  setCost(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ costPrice: money }))) dto: { costPrice: number }, @Req() req: Request) {
+    return this.inv.setCost(auth.access, id, dto.costPrice, clientIp(req));
+  }
+
   @RequirePermissions('inventory.manage')
   @Delete('products/:id')
   remove(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {

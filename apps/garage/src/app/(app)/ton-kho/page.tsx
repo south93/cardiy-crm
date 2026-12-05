@@ -320,6 +320,15 @@ function Stock() {
           </Select>
         )}
         <div className="flex-1" />
+        {!can('inventory.manage') && can('cost.view') && (
+          // Quản lý chi nhánh: lập phiếu nhập có giá nhập
+          <Link href={`/ton-kho/phieu/moi?loai=NHAP&cn=${branchId}`}>
+            <Button data-testid="new-receipt">
+              <PackagePlus className="h-4 w-4" />
+              Nhập hàng
+            </Button>
+          </Link>
+        )}
         {can('inventory.manage') && (
           <>
             <Link href={`/ton-kho/phieu/moi?loai=NHAP&cn=${branchId}`}>

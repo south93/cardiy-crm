@@ -110,9 +110,11 @@ function GarageReportsBody() {
                 <TrendingUp className="h-4 w-4 text-brand-600" />
               </div>
               <div className="mt-2.5 text-2xl font-bold tabular-nums text-slate-900">{fmtMoney(data.summary.roRevenue)}</div>
-              <div className="mt-1 text-xs text-slate-500">
-                Lãi gộp ước tính: <b className="text-emerald-700">{fmtMoney(data.summary.grossProfit)}</b> ({fmtPct(data.summary.marginPct)})
-              </div>
+              {data.summary.grossProfit !== null && (
+                <div className="mt-1 text-xs text-slate-500">
+                  Lãi gộp ước tính: <b className="text-emerald-700">{fmtMoney(data.summary.grossProfit)}</b> ({fmtPct(data.summary.marginPct)})
+                </div>
+              )}
             </Card>
 
             <Card className="p-4 sm:p-5" data-testid="kpi-sla">
@@ -204,8 +206,12 @@ function GarageReportsBody() {
                       { header: 'Chi nhánh', value: (b) => b.name },
                       { header: 'Xe giao', value: (b) => b.ordersDelivered },
                       { header: 'Doanh thu RO', value: (b) => b.roRevenue },
-                      { header: 'Lãi gộp', value: (b) => b.grossProfit },
-                      { header: 'Biên lãi (%)', value: (b) => b.marginPct },
+                      ...(data.summary.grossProfit !== null
+                        ? [
+                            { header: 'Lãi gộp', value: (b: (typeof data.branchComparison)[number]) => b.grossProfit },
+                            { header: 'Biên lãi (%)', value: (b: (typeof data.branchComparison)[number]) => b.marginPct },
+                          ]
+                        : []),
                       { header: 'Thực thu', value: (b) => b.collected },
                       { header: 'Thực chi', value: (b) => b.expense },
                       { header: 'SLA đúng hẹn (%)', value: (b) => b.slaOnTimePct },
@@ -245,8 +251,14 @@ function GarageReportsBody() {
                         <td data-label="Xe giao" className="px-3 py-3 text-right tabular-nums font-medium">{b.ordersDelivered}</td>
                         <td data-label="Doanh thu RO" className="px-3 py-3 text-right tabular-nums font-semibold">{fmtMoney(b.roRevenue)}</td>
                         <td data-label="Lãi gộp (Biên)" className="px-3 py-3 text-right tabular-nums">
-                          <div className="font-medium text-emerald-700">{fmtMoney(b.grossProfit)}</div>
-                          <div className="text-xs text-slate-500">{fmtPct(b.marginPct)}</div>
+                          {b.grossProfit === null ? (
+                            <span className="text-slate-400">—</span>
+                          ) : (
+                            <>
+                              <div className="font-medium text-emerald-700">{fmtMoney(b.grossProfit)}</div>
+                              <div className="text-xs text-slate-500">{fmtPct(b.marginPct)}</div>
+                            </>
+                          )}
                         </td>
                         <td data-label="Thực thu / Chi" className="px-3 py-3 text-right tabular-nums text-xs">
                           <div className="font-medium text-sky-700">+{fmtMoney(b.collected)}</div>
@@ -347,12 +359,14 @@ function GarageReportsBody() {
                   <div className="text-xs text-slate-500">Danh mục phụ tùng hoạt động</div>
                   <div className="mt-1 text-xl font-bold tabular-nums">{data.inventory.activeParts} mã</div>
                 </Card>
-                <Card className="p-4">
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <Warehouse className="h-3.5 w-3.5" /> Giá trị tồn kho (theo giá vốn)
-                  </div>
-                  <div className="mt-1 text-xl font-bold tabular-nums text-brand-700">{fmtMoney(data.inventory.stockCostValue)}</div>
-                </Card>
+                {data.inventory.stockCostValue !== null && (
+                  <Card className="p-4">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                      <Warehouse className="h-3.5 w-3.5" /> Giá trị tồn kho (theo giá vốn)
+                    </div>
+                    <div className="mt-1 text-xl font-bold tabular-nums text-brand-700">{fmtMoney(data.inventory.stockCostValue)}</div>
+                  </Card>
+                )}
                 <Card className="p-4">
                   <div className="flex items-center gap-1.5 text-xs text-rose-600">
                     <AlertTriangle className="h-3.5 w-3.5" /> Chạm / dưới định mức tồn tối thiểu
