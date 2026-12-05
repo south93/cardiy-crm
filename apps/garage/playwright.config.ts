@@ -25,6 +25,8 @@ export default defineConfig({
     {
       command: 'pnpm --filter @cardiy/api start',
       url: `http://localhost:${API_PORT}/api/health`,
+      // Test Hỏi AI dùng máy chủ AI giả chạy trên 127.0.0.1
+      env: { AI_ALLOW_PRIVATE_URL: 'true' },
       reuseExistingServer: !process.env.CI,
       cwd: '../..',
       timeout: 60_000,

@@ -60,6 +60,8 @@ export const envSchema = z
     AI_MAX_TOKENS: z.coerce.number().int().min(50).max(4000).default(600),
     /** Trần tổng số lần gọi AI bên ngoài mỗi ngày (chatbot + trợ lý); vượt trần tự dùng bộ suy luận nội bộ */
     AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(2000),
+    /** Hỏi AI: cho phép Base URL trỏ vào mạng nội bộ / localhost (VD Ollama cùng máy). Mặc định chặn để tránh dò mạng nội bộ */
+    AI_ALLOW_PRIVATE_URL: bool.default(false),
   })
   .superRefine((env, ctx) => {
     if (env.FILE_STORAGE === 's3') {

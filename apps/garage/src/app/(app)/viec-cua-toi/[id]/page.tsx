@@ -21,6 +21,9 @@ import { ArrowLeft, CheckCheck, Printer, Save } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { OcrInspectionFill } from '@/components/ocr-inspection-fill';
+import { mergeInspection } from '@/lib/ai-assistant';
+import { useAuth } from '@/lib/auth';
 import { TechInspectionMedia } from '@/components/order-media';
 import { api, ApiError } from '@/lib/api';
 import { fmtDateTime } from '@/lib/orders';
@@ -105,6 +108,7 @@ export default function InspectionPage() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'rose' | 'mint'; text: string } | null>(null);
+  const { can } = useAuth();
 
   useEffect(() => {
     api<Order>(`/orders/${id}`).then(setOrder);
@@ -188,6 +192,19 @@ export default function InspectionPage() {
           {ro && ' · Chỉ xem (đơn đã khoá hoặc do KTV khác phụ trách)'}
         </p>
       </Card>
+
+      {!ro && can('ai.ocr') && (
+        <OcrInspectionFill
+          orderId={id}
+          plate={v?.plate ?? null}
+          onApply={(add) => {
+            const m = mergeInspection(d, add);
+            setD(m.data);
+            setDirty(true);
+            setMsg({ tone: 'mint', text: `AI đã điền ${m.filled} mục từ ảnh phiếu. Kiểm tra lại rồi bấm Lưu.` });
+          }}
+        />
+      )}
 
       <Section title="Yêu cầu của khách" disabled={ro}>
         <div className="flex flex-wrap gap-2">
