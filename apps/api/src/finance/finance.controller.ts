@@ -102,5 +102,5 @@ export class FinanceController {
   }
 }
 
-@Module({ controllers: [FinanceController], providers: [FinanceService] })
+@Module({ controllers: [FinanceController], providers: [FinanceService], exports: [FinanceService] })
 export class FinanceModule {}

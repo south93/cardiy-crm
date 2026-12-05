@@ -2984,3 +2984,85 @@ model StaffDeparture {
   @@index([tenantId])
   @@map("staff_departures")
 }
+
+// ---------------- Vòng 3.5 · Hỏi AI (khung chat tra cứu + đọc ảnh phiếu) ----------------
+
+/// Nhà cung cấp AI do chủ garage tự cấu hình (Base URL, API key, model, header thêm) + hạn mức dùng
+model AiProviderConfig {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @unique @map("tenant_id") @db.Uuid
+  enabled         Boolean  @default(false)
+  /// chat_completions (chuẩn OpenAI) | responses (OpenAI Responses) | anthropic (Messages)
+  wireApi         String   @default("chat_completions") @map("wire_api")
+  baseUrl         String   @map("base_url")
+  model           String
+  /// Model đọc ảnh (trống = dùng model chính)
+  visionModel     String?  @map("vision_model")
+  /// API key mã hoá AES-256-GCM, không bao giờ trả về trình duyệt
+  apiKeyEnc       String?  @map("api_key_enc")
+  /// Header thêm (JSON) đã mã hoá
+  headersEnc      String?  @map("headers_enc")
+  /// Tên các header thêm (để hiện trên màn hình cài đặt, không lộ giá trị)
+  headerNames     String[] @default([]) @map("header_names")
+  maxOutputTokens Int      @default(2000) @map("max_output_tokens")
+  /// Tổng số câu hỏi / ngày của cả garage (0 = tạm tắt)
+  dailyLimit      Int      @default(300) @map("daily_limit")
+  /// Số câu hỏi / ngày mỗi nhân viên (mặc định)
+  userDailyLimit  Int      @default(30) @map("user_daily_limit")
+  /// Hạn mức riêng theo vai trò: { "CG": 200, "KTV": 20 }
+  roleLimits      Json     @default("{}") @map("role_limits")
+  updatedBy       String?  @map("updated_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_provider_configs")
+}
+
+/// Cuộc trò chuyện Hỏi AI (mỗi nhân viên chỉ thấy của mình)
+model AiChatThread {
+  id           String          @id @default(uuid()) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  membershipId String          @map("membership_id") @db.Uuid
+  title        String
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  messages     AiChatMessage[]
+
+  @@index([tenantId, membershipId, updatedAt])
+  @@map("ai_chat_threads")
+}
+
+model AiChatMessage {
+  id           String       @id @default(uuid()) @db.Uuid
+  threadId     String       @map("thread_id") @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  /// user | assistant
+  role         String
+  content      String
+  /// Công cụ tra cứu AI đã dùng cho câu trả lời này
+  toolsUsed    String[]     @default([]) @map("tools_used")
+  /// Số ảnh đính kèm (ảnh không lưu lại)
+  imageCount   Int          @default(0) @map("image_count")
+  inputTokens  Int          @default(0) @map("input_tokens")
+  outputTokens Int          @default(0) @map("output_tokens")
+  error        Boolean      @default(false)
+  createdAt    DateTime     @default(now()) @map("created_at")
+  thread       AiChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@map("ai_chat_messages")
+}
+
+/// Lượt dùng AI theo ngày (giờ Việt Nam) của từng nhân viên: đếm hạn mức + theo dõi token
+model AiUsageDaily {
+  tenantId     String @map("tenant_id") @db.Uuid
+  membershipId String @map("membership_id") @db.Uuid
+  /// YYYY-MM-DD theo giờ Việt Nam
+  day          String
+  requests     Int    @default(0)
+  inputTokens  Int    @default(0) @map("input_tokens")
+  outputTokens Int    @default(0) @map("output_tokens")
+
+  @@id([tenantId, day, membershipId])
+  @@map("ai_usage_daily")
+}

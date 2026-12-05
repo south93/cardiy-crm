@@ -10,6 +10,7 @@ import { RentalsModule } from './rentals/rentals';
 import { UsedCarsModule } from './used-cars/used-cars';
 import { CommunityModule } from './community/community';
 import { ReportsModule } from './reports/reports';
+import { AssistantModule } from './ai/assistant/assistant';
 import { MarketingModule } from './marketing/marketing';
 import { AiModule } from './ai/ai';
 import { FinanceModule } from './finance/finance.controller';
@@ -55,6 +56,7 @@ import { SmsModule } from './sms/sms';
     UsedCarsModule,
     CommunityModule,
     ReportsModule,
+    AssistantModule,
     MarketingModule,
     AiModule,
     HealthModule,

@@ -13,6 +13,7 @@ import {
   Settings,
   ShoppingCart,
   Sparkles,
+  Bot,
   Store,
   Tags,
   Truck,
@@ -144,6 +145,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: '/bao-cao', label: 'Báo cáo', icon: ChartColumn, screen: 'A3.80', round: '4.4', tone: 'lav', permission: 'report.view', built: true },
       { href: '/marketing', label: 'Marketing', icon: Megaphone, screen: 'A3.62', round: '5.1', tone: 'peach', permission: 'marketing.manage', built: true },
+      { href: '/hoi-ai', label: 'Hỏi AI', icon: Bot, screen: 'A3.65', round: '3.5', tone: 'lav', permission: 'ai.chat', built: true },
       { href: '/tro-ly-ai', label: 'Trợ lý AI', icon: Sparkles, screen: 'A3.63', round: '5.2', tone: 'lav', permission: 'ai.use', built: true },
     ],
   },

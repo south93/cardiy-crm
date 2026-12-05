@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, Badge, Button, Card, CardTitle, Checkbox, Dialog, Field, Input, Select, Spinner, Tabs } from '@cardiy/ui';
+import { AiSettingsTab } from '@/components/ai-settings';
 import { SmsSettingsTab } from '@/components/sms-settings';
 import { ZaloSettingsTab } from '@/components/zalo-settings';
 import { Building2, Check, Minus, Pencil, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -14,7 +15,7 @@ import type { MaintenanceRuleItem } from '@/lib/fleet';
 import { convertImageToWebp } from '@/lib/image-webp';
 import type { BranchRow, PermissionRow, RoleRow } from '@/lib/org';
 
-type Tab = 'chi-nhanh' | 'mau-in' | 'cham-soc' | 'vai-tro' | 'nhat-ky' | 'zalo' | 'sms';
+type Tab = 'chi-nhanh' | 'mau-in' | 'cham-soc' | 'vai-tro' | 'nhat-ky' | 'zalo' | 'sms' | 'tro-ly-ai';
 
 // ---------------- Chăm sóc khách & Nhắc lịch tự động ----------------
 const CARE_FIELDS = [
@@ -953,10 +954,17 @@ export default function SettingsPage() {
           { value: 'sms' as const, label: 'SMS Brandname' },
         ]
       : []),
+    ...(can('ai.manage') ? [{ value: 'tro-ly-ai' as const, label: 'Trợ lý AI' }] : []),
     ...(can('staff.view') ? [{ value: 'vai-tro' as const, label: 'Vai trò & quyền' }] : []),
     ...(can('audit.view') ? [{ value: 'nhat-ky' as const, label: 'Nhật ký thao tác' }] : []),
   ];
   const [tab, setTab] = useState<Tab>('chi-nhanh');
+  // Mở thẳng một tab qua đường dẫn ?tab=… (VD từ trang Hỏi AI)
+  useEffect(() => {
+    const want = new URLSearchParams(window.location.search).get('tab');
+    if (want && tabs.some((t) => t.value === want)) setTab(want as Tab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <RequirePermission permission="audit.view">
       <div className="space-y-4">
@@ -966,6 +974,7 @@ export default function SettingsPage() {
         {tab === 'cham-soc' && <CareSettingsTab />}
         {tab === 'zalo' && <ZaloSettingsTab />}
         {tab === 'sms' && <SmsSettingsTab />}
+        {tab === 'tro-ly-ai' && <AiSettingsTab />}
         {tab === 'vai-tro' && <RolesTab />}
         {tab === 'nhat-ky' && <AuditTab />}
       </div>
