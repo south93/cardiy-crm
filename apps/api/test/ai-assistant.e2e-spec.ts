@@ -207,11 +207,14 @@ describe('Hỏi AI: nhà cung cấp tự cấu hình, công cụ theo quyền, h
   it('chỉ người có quyền đọc ảnh mới gửi ảnh; đọc phiếu → dữ liệu phiếu kiểm tra + gợi ý sản phẩm', async () => {
     await request(http).post('/api/ai-assistant/ocr').set(bearer(sales)).attach('image', PNG, 'phieu.png').expect(403);
     await request(http).post('/api/ai-assistant/ask').set(bearer(sales)).field('text', 'đọc').attach('images', PNG, 'a.png').expect(403);
+    // Sản phẩm để đối chiếu dòng "Michelin Primacy 205/55R16" trên phiếu
+    await request(http).post('/api/products').set(bearer(owner)).send({ name: `Lốp Michelin Primacy 205/55R16 ${tag}`, code: `${tag}-MP`, kind: 'PHU_TUNG', salePrice: 2_100_000 }).expect(201);
     const r = (await request(http).post('/api/ai-assistant/ocr').set(bearer(tech)).attach('image', PNG, 'phieu.png').expect(200)).body;
     expect(r.result).toMatchObject({ customerName: 'Khách Ảnh', odometerKm: 12345, moneyInThousands: true, total: 4_200_000 });
     expect(r.inspection.tyres.FL).toEqual({ brand: '205/55R16 Michelin DOT 2324', tread: 6.5, pressure: 2.4 });
     expect(r.inspection.safety).toEqual({ 'Má phanh': 'CHU_Y', 'Ắc quy': 'TOT' });
     expect(r.productMatches[0].matches.length).toBeGreaterThan(0);
+    expect(r.productMatches[0].matches[0].name).toContain('Michelin Primacy 205/55R16');
     // Ảnh gửi lên AI dưới dạng data URL
     const content = fake.captured[fake.captured.length - 1]!.body.messages[1]!.content as { type: string; image_url?: { url: string } }[];
     expect(content.find((c) => c.type === 'image_url')!.image_url!.url.startsWith('data:image/png;base64,')).toBe(true);
