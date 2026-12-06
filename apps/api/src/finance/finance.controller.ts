@@ -29,6 +29,7 @@ const collectSchema = z.object({ amount: money, method: z.enum(METHODS), note: z
 
 const ymdQ = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
 const lineQuery = z.object({ from: ymdQ, to: ymdQ });
+const statementQuery = z.object({ from: ymdQ, to: ymdQ, branchId: z.string().uuid().optional() });
 const payList = z.object({ q: z.string().max(100).optional(), all: z.coerce.boolean().optional() });
 const paySchema = z.object({ amount: money, method: z.enum(['TIEN_MAT', 'CHUYEN_KHOAN', 'THE']), branchId: z.string().uuid(), note: z.string().trim().max(300).optional().nullable() });
 
@@ -95,6 +96,13 @@ export class FinanceController {
   @Get('debts')
   debts(@CurrentAuth() auth: RequestAuth, @Query(new ZodPipe(debtList)) q: z.infer<typeof debtList>) {
     return this.finance.debts(auth.access, q);
+  }
+
+  /** Sao kê / đề nghị thanh toán: ai xem được khách và đơn hàng của khách đều xem được */
+  @RequirePermissions('customer.view', 'ro.view')
+  @Get('debts/:customerId/statement')
+  statement(@CurrentAuth() auth: RequestAuth, @Param('customerId', ParseUUIDPipe) id: string, @Query(new ZodPipe(statementQuery)) q: z.infer<typeof statementQuery>) {
+    return this.finance.customerStatement(auth.access, id, q);
   }
 
   @RequirePermissions('finance.view')

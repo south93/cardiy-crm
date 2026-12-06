@@ -92,4 +92,43 @@ describe('Thu chi & công nợ', () => {
     const done = await request(http).get(`/api/finance/debts/${customerId}`).set(bearer(kt));
     expect(done.body.total).toBe(0);
   });
+
+  it('sao kê / đề nghị thanh toán: gộp mọi đơn của khách theo dòng hàng, thanh toán, dư nợ luỹ kế, lọc kỳ & chi nhánh', async () => {
+    const { customerId } = await customer();
+    await app.get(PrismaService).customer.update({ where: { id: customerId }, data: { openingDebt: 1_000_000n } });
+    const a = await request(http)
+      .post('/api/orders')
+      .set(bearer(sales))
+      .send({ branchId: cn1, customerId, items: [{ kind: 'PHU_TUNG', name: 'Ruột Maxxis 500-12', quantity: 2, unitPrice: 100_000 }, { kind: 'DICH_VU', name: 'Cân mâm bấm chì', quantity: 1, unitPrice: 50_000 }] })
+      .expect(201);
+    for (const to of ['DANG_SUA', 'HOAN_THANH']) await request(http).post(`/api/orders/${a.body.id}/status`).set(bearer(sales)).send({ to }).expect(200);
+    await request(http).post(`/api/orders/${a.body.id}/status`).set(bearer(sales)).send({ to: 'DA_GIAO', allowDebt: true }).expect(200);
+    const b = await deliveredOrder(customerId, 500_000);
+    await request(http).post(`/api/orders/${b}/payments`).set(bearer(sales)).send({ amount: 100_000, method: 'CHUYEN_KHOAN', note: 'CK một phần' }).expect(201);
+    // Đơn đang sửa: chưa vào sao kê
+    await request(http).post('/api/orders').set(bearer(sales)).send({ branchId: cn1, customerId, items: [{ kind: 'DICH_VU', name: 'Đang làm', quantity: 1, unitPrice: 999_000 }] }).expect(201);
+
+    const st = (await request(http).get(`/api/finance/debts/${customerId}/statement`).set(bearer(sales)).expect(200)).body;
+    expect(st).toMatchObject({ opening: 1_000_000, sales: 750_000, paid: 100_000, closing: 1_650_000, orders: 2 });
+    expect(st.rows.map((r: { kind: string; description: string; qty: number | null; amount: number; balance: number }) => [r.kind, r.description, r.qty, r.amount, r.balance])).toEqual([
+      ['HANG', 'Ruột Maxxis 500-12', 2, 200_000, 1_200_000],
+      ['HANG', 'Cân mâm bấm chì', 1, 50_000, 1_250_000],
+      ['HANG', 'Sửa chữa', 1, 500_000, 1_750_000],
+      ['THANH_TOAN', expect.stringContaining('(chuyển khoản) · CK một phần'), null, -100_000, 1_650_000],
+    ]);
+    // Khớp công nợ trên hồ sơ khách
+    expect((await request(http).get(`/api/customers/${customerId}`).set(bearer(owner))).body.debt).toBe(st.closing);
+
+    // Lọc từ ngày mai: mọi phát sinh dồn vào dư nợ đầu kỳ
+    const tomorrow = new Date(Date.now() + 7 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
+    const f = (await request(http).get(`/api/finance/debts/${customerId}/statement`).query({ from: tomorrow }).set(bearer(kt)).expect(200)).body;
+    expect(f).toMatchObject({ opening: 1_650_000, sales: 0, paid: 0, closing: 1_650_000, rows: [] });
+    // Lọc chi nhánh CN2: không có đơn, nợ AppSheet của khách chưa gắn chi nhánh không tính
+    const cn2 = (await request(http).get('/api/branches').set(bearer(owner))).body.find((x: { code: string }) => x.code === 'CN2').id;
+    expect((await request(http).get(`/api/finance/debts/${customerId}/statement`).query({ branchId: cn2 }).set(bearer(owner)).expect(200)).body).toMatchObject({ opening: 0, closing: 0, rows: [] });
+    // Quản lý CN2 không xem được chi nhánh CN1
+    await request(http).get(`/api/finance/debts/${customerId}/statement`).query({ branchId: cn1 }).set(bearer(managerCn2)).expect(403);
+    const tech = (await login(app, PHONES.tech)).token;
+    await request(http).get(`/api/finance/debts/${customerId}/statement`).set(bearer(tech)).expect(403);
+  });
 });

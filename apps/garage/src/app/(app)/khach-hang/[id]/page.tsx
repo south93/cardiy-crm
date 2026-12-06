@@ -8,6 +8,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { CustomerForm, VehicleFields, customerPayload, emptyVehicle, vehiclePayload, type CustomerFormValue } from '@/components/crm-forms';
 import { CareHistory } from '@/components/care-history';
+import { CustomerStatement } from '@/components/customer-statement';
 import { OrderHistory } from '@/components/order-history';
 import { RequirePermission } from '@/components/require-permission';
 import { api, ApiError } from '@/lib/api';
@@ -54,7 +55,7 @@ interface Customer {
   pastVehicles: VehicleRow[];
 }
 
-type Tab = 'xe' | 'thong-tin' | 'lich-su';
+type Tab = 'xe' | 'thong-tin' | 'lich-su' | 'sao-ke';
 
 function toForm(c: Customer): CustomerFormValue {
   return {
@@ -166,11 +167,15 @@ function CustomerProfile() {
           { value: 'xe', label: `Xe (${c.vehicles.length})` },
           { value: 'thong-tin', label: 'Thông tin' },
           { value: 'lich-su', label: `Lịch sử sửa chữa (${c.orderCount})` },
+          ...(can('ro.view') ? [{ value: 'sao-ke' as const, label: 'Sao kê công nợ' }] : []),
         ]}
         value={tab}
         onChange={setTab}
       />
 
+      {tab === 'sao-ke' ? (
+        <CustomerStatement customerId={c.id} />
+      ) : (
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
           {tab === 'xe' && (
@@ -271,6 +276,7 @@ function CustomerProfile() {
           )}
         </div>
       </div>
+      )}
 
       <Dialog open={dialog === 'edit'} onClose={() => setDialog(null)} title="Sửa khách hàng" wide>
         {dialog === 'edit' && (
