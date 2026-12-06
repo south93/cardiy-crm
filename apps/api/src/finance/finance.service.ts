@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { searchKey } from '@cardiy/shared';
+import { formatPlate, searchKey } from '@cardiy/shared';
 import { Prisma, type CashType, type PaymentMethod } from '@prisma/client';
 import { AccessService, type Access } from '../auth/access.service';
 import { AuditService } from '../audit/audit.service';
@@ -453,6 +453,95 @@ export class FinanceService {
       openingLeft,
       orders: unpaid.map((o) => ({ id: o.id, code: o.code, branch: o.branch.code, total: num(o.total), paid: num(o.paid), due: num(o.total) - num(o.paid), date: o.deliveredAt ?? o.completedAt })),
       total: openingLeft + unpaid.reduce((s, o) => s + num(o.total) - num(o.paid), 0),
+    };
+  }
+
+  /**
+   * Sao kê công nợ / đề nghị thanh toán của một khách: gộp mọi đơn đã hoàn thành / đã giao (từng dòng hàng),
+   * các lần thanh toán đơn và thu nợ đầu kỳ, cột "Dư nợ" luỹ kế. Lọc kỳ: dư nợ đầu kỳ = nợ AppSheet + đơn − thanh toán trước ngày bắt đầu.
+   * Đơn đang sửa (chưa hoàn thành) và tiền cọc của chúng chưa tính, giống cách tính công nợ ở màn hình Công nợ khách.
+   */
+  async customerStatement(a: Access, customerId: string, q: { from?: string; to?: string; branchId?: string }) {
+    const c = await this.prisma.customer.findFirst({ where: { id: customerId, tenantId: a.tenantId, deletedAt: null }, select: { id: true, code: true, name: true, phone: true, address: true, taxCode: true, branchId: true, openingDebt: true } });
+    if (!c) throw new NotFoundException('Không tìm thấy khách hàng');
+    const branches = await this.visibleBranches(a, q.branchId);
+    const VN = 7 * 3_600_000;
+    const start = q.from ? new Date(new Date(`${q.from}T00:00:00.000Z`).getTime() - VN) : null;
+    const end = q.to ? new Date(new Date(`${q.to}T00:00:00.000Z`).getTime() - VN + 86_400_000) : null;
+    if ((start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime())) || (start && end && end <= start)) throw new BadRequestException('Khoảng ngày không hợp lệ');
+    const inRange = (d: Date) => (!start || d >= start) && (!end || d < end);
+
+    // Nợ AppSheet thuộc chi nhánh của khách: chỉ tính khi xem chi nhánh đó; khách chưa gắn chi nhánh thì ai cũng thấy (khi không lọc chi nhánh)
+    const openingVisible = q.branchId ? c.branchId === q.branchId : a.branchIds === 'ALL' || c.branchId === null || branches.includes(c.branchId);
+    const [orders, collections, bmap] = await Promise.all([
+      this.prisma.repairOrder.findMany({
+        where: { tenantId: a.tenantId, customerId, status: { in: ['HOAN_THANH', 'DA_GIAO'] }, branchId: { in: branches } },
+        include: { items: { orderBy: { sortOrder: 'asc' } }, adjustments: { orderBy: { sortOrder: 'asc' } }, payments: { where: { voidedAt: null }, orderBy: { paidAt: 'asc' } }, vehicle: { select: { plateNo: true } } },
+      }),
+      openingVisible ? this.prisma.cashEntry.findMany({ where: { tenantId: a.tenantId, customerId, category: 'THU_NO_DAU_KY', voidedAt: null }, orderBy: { occurredAt: 'asc' } }) : Promise.resolve([]),
+      this.prisma.branch.findMany({ where: { tenantId: a.tenantId }, select: { id: true, code: true } }),
+    ]);
+    const bcode = new Map(bmap.map((b) => [b.id, b.code]));
+
+    type Row = { kind: 'HANG' | 'DIEU_CHINH' | 'THANH_TOAN' | 'THU_NO'; at: Date; code: string; orderId: string | null; branch: string; plate: string | null; description: string; qty: number | null; unitPrice: number | null; amount: number; balance: number };
+    const events: Omit<Row, 'balance'>[] = [];
+    for (const o of orders) {
+      const at = o.deliveredAt ?? o.completedAt ?? o.receivedAt;
+      const base = { at, code: o.code, orderId: o.id, branch: bcode.get(o.branchId) ?? '', plate: o.vehicle?.plateNo ?? null };
+      let sum = 0;
+      for (const it of o.items) {
+        const amount = num(it.amount);
+        sum += amount;
+        events.push({ ...base, kind: 'HANG', description: it.name, qty: Number(it.quantity), unitPrice: num(it.unitPrice), amount });
+      }
+      for (const adj of o.adjustments) {
+        sum += num(adj.amount);
+        events.push({ ...base, kind: 'DIEU_CHINH', description: adj.label, qty: null, unitPrice: null, amount: num(adj.amount) });
+      }
+      // Giảm giá cả đơn, VAT, làm tròn…: phần chênh để tổng dòng khớp tổng đơn
+      const rest = num(o.total) - sum;
+      if (rest !== 0) events.push({ ...base, kind: 'DIEU_CHINH', description: rest < 0 ? 'Giảm giá đơn' : 'VAT / phụ thu đơn', qty: null, unitPrice: null, amount: rest });
+      for (const p of o.payments) {
+        events.push({ ...base, at: p.paidAt, kind: 'THANH_TOAN', description: `Thanh toán đơn ${o.code} (${methodLabelVi(p.method)})${p.note ? ` · ${p.note}` : ''}`, qty: null, unitPrice: null, amount: -num(p.amount) });
+      }
+    }
+    for (const e of collections) {
+      events.push({ kind: 'THU_NO', at: e.occurredAt, code: e.code, orderId: null, branch: bcode.get(e.branchId) ?? '', plate: null, description: `Thu nợ cũ (${methodLabelVi(e.method)})${e.note ? ` · ${e.note}` : ''}`, qty: null, unitPrice: null, amount: -num(e.amount) });
+    }
+    // Cùng thời điểm: hàng trước, thanh toán sau
+    const order = { HANG: 0, DIEU_CHINH: 1, THANH_TOAN: 2, THU_NO: 3 };
+    events.sort((x, y) => x.at.getTime() - y.at.getTime() || x.code.localeCompare(y.code) || order[x.kind] - order[y.kind]);
+
+    let opening = openingVisible ? num(c.openingDebt) : 0;
+    const rows: Row[] = [];
+    let run = 0;
+    let first = true;
+    for (const e of events) {
+      if (start && e.at < start) {
+        opening += e.amount;
+        continue;
+      }
+      if (!inRange(e.at)) continue;
+      if (first) {
+        run = opening;
+        first = false;
+      }
+      run += e.amount;
+      rows.push({ ...e, balance: run });
+    }
+    const sales = rows.filter((r) => r.amount > 0).reduce((t, r) => t + r.amount, 0);
+    const paid = -rows.filter((r) => r.amount < 0).reduce((t, r) => t + r.amount, 0);
+    return {
+      customer: { id: c.id, code: c.code, name: c.name, phone: c.phone, address: c.address, taxCode: c.taxCode },
+      from: q.from ?? null,
+      to: q.to ?? null,
+      branch: q.branchId ? (bcode.get(q.branchId) ?? null) : null,
+      opening,
+      sales,
+      paid,
+      closing: opening + sales - paid,
+      orders: new Set(rows.filter((r) => r.orderId).map((r) => r.orderId)).size,
+      rows: rows.map((r) => ({ ...r, plate: r.plate ? formatPlate(r.plate) : null })),
     };
   }
 
