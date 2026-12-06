@@ -269,8 +269,13 @@ export async function callLlm(
     r = await send(body);
   }
   if (!r.ok) {
-    const hint = r.status === 401 || r.status === 403 ? 'API key sai hoặc không có quyền' : r.status === 404 ? 'Sai Base URL hoặc tên model' : r.status === 429 ? 'Nhà cung cấp báo vượt giới hạn / hết hạn mức' : `Lỗi ${r.status}`;
-    throw new LlmError(`${hint}: ${errorSnippet(r.raw, cfg)}`, r.status);
+    const snippet = errorSnippet(r.raw, cfg);
+    // Một số cổng trung gian chỉ cho dùng key trong công cụ lập trình (Codex, Claude Code…), chặn phần mềm khác gọi API
+    if ((r.status === 401 || r.status === 403) && /codex|claude code|cursor|客户端|client/i.test(snippet)) {
+      throw new LlmError(`Nhà cung cấp chỉ cho dùng key này trong các công cụ lập trình (Codex, Claude Code, Cursor…), không cho phần mềm khác gọi API. Hãy dùng API key chính thức (OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter…) hoặc gói API của nhà cung cấp. Chi tiết: ${snippet}`, r.status);
+    }
+    const hint = r.status === 401 || r.status === 403 ? 'Nhà cung cấp từ chối (API key sai, hết hạn hoặc không có quyền dùng model / API này)' : r.status === 404 ? 'Sai Base URL hoặc tên model' : r.status === 429 ? 'Nhà cung cấp báo vượt giới hạn / hết hạn mức' : `Lỗi ${r.status}`;
+    throw new LlmError(`${hint}: ${snippet}`, r.status);
   }
   let j: Record<string, unknown>;
   try {
@@ -279,4 +284,26 @@ export async function callLlm(
     throw new LlmError('Nhà cung cấp AI trả về dữ liệu không đọc được (không phải JSON). Kiểm tra lại Base URL / kiểu API', r.status);
   }
   return cfg.wireApi === 'chat_completions' ? chatParse(j) : cfg.wireApi === 'responses' ? responsesParse(j) : anthropicParse(j);
+}
+
+/** Danh sách model của nhà cung cấp (GET {Base URL}/models) để chọn cho đúng tên */
+export async function listModels(cfg: Omit<LlmConfig, 'model' | 'maxOutputTokens'>, opts: { fetchImpl?: FetchFn; timeoutMs?: number } = {}): Promise<string[]> {
+  const base = cfg.baseUrl.trim().replace(/\/+$/, '').replace(/\/(chat\/completions|responses|messages)$/, '');
+  const h = headersOf({ ...cfg, model: '', maxOutputTokens: 0 });
+  delete h['Content-Type'];
+  let res: Response;
+  try {
+    res = await (opts.fetchImpl ?? fetch)(`${base}/models`, { headers: h, redirect: 'error', signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000) });
+  } catch (e) {
+    throw new LlmError(`Không kết nối được nhà cung cấp AI (${(e as Error).message})`, null);
+  }
+  const raw = await res.text();
+  if (!res.ok) throw new LlmError(`Không lấy được danh sách model (lỗi ${res.status}): ${errorSnippet(raw, cfg as LlmConfig)}`, res.status);
+  try {
+    const j = JSON.parse(raw) as { data?: { id?: string }[]; models?: { id?: string; name?: string }[] };
+    const ids = [...(j.data ?? []), ...(j.models ?? [])].map((m) => (m as { id?: string }).id ?? (m as { name?: string }).name ?? '').filter(Boolean);
+    return [...new Set(ids)].sort().slice(0, 500);
+  } catch {
+    throw new LlmError('Nhà cung cấp trả danh sách model không đọc được', res.status);
+  }
 }

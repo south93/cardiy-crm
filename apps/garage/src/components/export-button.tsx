@@ -18,6 +18,8 @@ interface ExportButtonProps<T> {
   label?: string;
   className?: string;
   testId?: string;
+  /** Dòng tiêu đề phía trên bảng trong file Excel */
+  title?: string[];
 }
 
 export function ExportButton<T>({
@@ -30,6 +32,7 @@ export function ExportButton<T>({
   label = 'Xuất Excel',
   className,
   testId = 'export-button',
+  title,
 }: ExportButtonProps<T>) {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -63,7 +66,7 @@ export function ExportButton<T>({
     try {
       const data = fetchRows ? await fetchRows() : (rows ?? []);
       const cols = typeof columns === 'function' ? columns() : columns;
-      downloadTableExport({ format, filename, sheetName, columns: cols, rows: data });
+      downloadTableExport({ format, filename, sheetName, columns: cols, rows: data, title });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Không xuất được dữ liệu');
     } finally {

@@ -8,6 +8,7 @@ import { CustomerPicker } from '@/components/customer-picker';
 import { ExportButton } from '@/components/export-button';
 import { Pager } from '@/components/pager';
 import { RequirePermission } from '@/components/require-permission';
+import { SupplierLedger } from '@/components/supplier-ledger';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCurrentBranch } from '@/lib/branch';
@@ -379,7 +380,7 @@ function CashBook({ branchId }: { branchId: string }) {
                 ]}
               />
             </div>
-            <table className="w-full text-sm">
+            <table className="m-cards w-full text-sm" data-testid="cash-by-method">
               <thead>
                 <tr className="text-left text-xs text-slate-500">
                   <th className="pb-2 font-medium">Hình thức</th>
@@ -395,11 +396,11 @@ function CashBook({ branchId }: { branchId: string }) {
                   if (!x.opening && !x.thu && !x.chi) return null;
                   return (
                     <tr key={m.value} className="border-t border-slate-50">
-                      <td className="py-1.5">{m.label}</td>
-                      <td className="py-1.5 text-right tabular-nums">{fmtMoney(x.opening)}</td>
-                      <td className="py-1.5 text-right tabular-nums text-mint-700">{fmtMoney(x.thu)}</td>
-                      <td className="py-1.5 text-right tabular-nums text-rose-600">{fmtMoney(x.chi)}</td>
-                      <td className="py-1.5 text-right font-semibold tabular-nums">{fmtMoney(x.closing)}</td>
+                      <td className="py-1.5 font-medium m-full" data-label="Hình thức">{m.label}</td>
+                      <td className="py-1.5 text-right tabular-nums" data-label="Tồn đầu">{fmtMoney(x.opening)}</td>
+                      <td className="py-1.5 text-right tabular-nums text-mint-700" data-label="Thu">{fmtMoney(x.thu)}</td>
+                      <td className="py-1.5 text-right tabular-nums text-rose-600" data-label="Chi">{fmtMoney(x.chi)}</td>
+                      <td className="py-1.5 text-right font-semibold tabular-nums" data-label="Tồn cuối">{fmtMoney(x.closing)}</td>
                     </tr>
                   );
                 })}
@@ -730,6 +731,7 @@ function PayDialog({ supplierId, branchId, onDone }: { supplierId: string; branc
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<'lines' | 'docs'>('lines');
   useEffect(() => {
     api<PayDetail>(`/finance/payables/${supplierId}`).then((x) => (setD(x), setAmount(moneyInput(Math.max(0, x.balance)))));
   }, [supplierId]);
@@ -777,65 +779,79 @@ function PayDialog({ supplierId, branchId, onDone }: { supplierId: string; branc
           {error && <Alert className="sm:col-span-4">{error}</Alert>}
         </div>
       )}
-      <div className="flex justify-end">
-        <ExportButton
-          filename={`doi-soat-ncc-${d.supplier.code}`}
-          sheetName="Đối soát NCC"
-          testId="export-payable-detail"
-          rows={d.rows}
-          columns={[
-            { header: 'Ngày', value: (r) => fmtDate(r.at) },
-            { header: 'Chứng từ', value: (r) => r.code },
-            { header: 'Loại', value: (r) => (r.kind === 'NHAP' ? 'Nhập hàng' : 'Trả tiền') },
-            { header: 'Chi nhánh', value: (r) => r.branch },
-            { header: 'Số HĐ / Hình thức', value: (r) => (r.ref ? `HĐ ${r.ref}` : r.method ? methodLabel(r.method) : '') },
-            { header: 'Nhập (tăng nợ)', value: (r) => r.increase },
-            { header: 'Trả (giảm nợ)', value: (r) => r.decrease },
-            { header: 'Còn nợ', value: (r) => r.balance },
-            { header: 'Trạng thái', value: (r) => (r.voided ? 'Đã huỷ' : 'Hiệu lực') },
-          ]}
-        />
-      </div>
-      <div className="max-h-80 overflow-y-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
-              <th className="py-2 pr-2 font-semibold">Ngày</th>
-              <th className="px-2 py-2 font-semibold">Chứng từ</th>
-              <th className="px-2 py-2 text-right font-semibold">Nhập (tăng nợ)</th>
-              <th className="px-2 py-2 text-right font-semibold">Trả (giảm nợ)</th>
-              <th className="py-2 pl-2 text-right font-semibold">Còn nợ</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.rows.map((r) => (
-              <tr key={r.id} className={`border-b border-slate-50 ${r.voided ? 'text-slate-400 line-through' : ''}`}>
-                <td className="py-2 pr-2">{fmtDate(r.at)}</td>
-                <td className="px-2 py-2">
-                  <span className="font-mono">{r.code}</span>
-                  <span className="text-xs text-slate-500">
-                    {' '}
-                    · {r.branch}
-                    {r.ref && ` · HĐ ${r.ref}`}
-                    {r.method && ` · ${methodLabel(r.method)}`}
-                    {r.voided && ' · đã huỷ'}
-                  </span>
-                </td>
-                <td className="px-2 py-2 text-right tabular-nums">{r.increase ? fmtMoney(r.increase) : ''}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{r.decrease ? fmtMoney(r.decrease) : ''}</td>
-                <td className="py-2 pl-2 text-right font-medium tabular-nums">{fmtMoney(r.balance)}</td>
-              </tr>
-            ))}
-            <tr className="text-slate-500">
-              <td className="py-2 pr-2">—</td>
-              <td className="px-2 py-2">Nợ đầu kỳ</td>
-              <td />
-              <td />
-              <td className="py-2 pl-2 text-right tabular-nums">{fmtMoney(d.opening)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <Tabs
+        tabs={[
+          { value: 'lines' as const, label: 'Chi tiết hàng nhập' },
+          { value: 'docs' as const, label: 'Theo chứng từ' },
+        ]}
+        value={view}
+        onChange={setView}
+      />
+      {view === 'lines' ? (
+        <SupplierLedger supplierId={supplierId} />
+      ) : (
+        <>
+          <div className="flex justify-end">
+            <ExportButton
+              filename={`doi-soat-ncc-${d.supplier.code}`}
+              sheetName="Đối soát NCC"
+              testId="export-payable-detail"
+              rows={d.rows}
+              columns={[
+                { header: 'Ngày', value: (r) => fmtDate(r.at) },
+                { header: 'Chứng từ', value: (r) => r.code },
+                { header: 'Loại', value: (r) => (r.kind === 'NHAP' ? 'Nhập hàng' : 'Trả tiền') },
+                { header: 'Chi nhánh', value: (r) => r.branch },
+                { header: 'Số HĐ / Hình thức', value: (r) => (r.ref ? `HĐ ${r.ref}` : r.method ? methodLabel(r.method) : '') },
+                { header: 'Nhập (tăng nợ)', value: (r) => r.increase },
+                { header: 'Trả (giảm nợ)', value: (r) => r.decrease },
+                { header: 'Còn nợ', value: (r) => r.balance },
+                { header: 'Trạng thái', value: (r) => (r.voided ? 'Đã huỷ' : 'Hiệu lực') },
+              ]}
+            />
+          </div>
+          <div className="max-h-80 overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <th className="py-2 pr-2 font-semibold">Ngày</th>
+                  <th className="px-2 py-2 font-semibold">Chứng từ</th>
+                  <th className="px-2 py-2 text-right font-semibold">Nhập (tăng nợ)</th>
+                  <th className="px-2 py-2 text-right font-semibold">Trả (giảm nợ)</th>
+                  <th className="py-2 pl-2 text-right font-semibold">Còn nợ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.rows.map((r) => (
+                  <tr key={r.id} className={`border-b border-slate-50 ${r.voided ? 'text-slate-400 line-through' : ''}`}>
+                    <td className="py-2 pr-2">{fmtDate(r.at)}</td>
+                    <td className="px-2 py-2">
+                      <span className="font-mono">{r.code}</span>
+                      <span className="text-xs text-slate-500">
+                        {' '}
+                        · {r.branch}
+                        {r.ref && ` · HĐ ${r.ref}`}
+                        {r.method && ` · ${methodLabel(r.method)}`}
+                        {r.voided && ' · đã huỷ'}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">{r.increase ? fmtMoney(r.increase) : ''}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{r.decrease ? fmtMoney(r.decrease) : ''}</td>
+                    <td className="py-2 pl-2 text-right font-medium tabular-nums">{fmtMoney(r.balance)}</td>
+                  </tr>
+                ))}
+                <tr className="text-slate-500">
+                  <td className="py-2 pr-2">—</td>
+                  <td className="px-2 py-2">Nợ đầu kỳ</td>
+                  <td />
+                  <td />
+                  <td className="py-2 pl-2 text-right tabular-nums">{fmtMoney(d.opening)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -917,7 +933,9 @@ function Payables({ branchId }: { branchId: string }) {
                 {data.items.map((r) => (
                   <tr key={r.id} className="border-b border-slate-50 last:border-0" data-testid="payable-row">
                     <td className="px-5 py-3">
-                      <div className="font-medium">{r.name}</div>
+                      <button type="button" className="text-left font-medium hover:text-brand-700 hover:underline" onClick={() => setOpen(r)} data-testid="payable-name">
+                        {r.name}
+                      </button>
                       <div className="text-xs text-slate-500">
                         {r.phone ?? r.code}
                         {r.receipts > 0 && ` · ${r.receipts} phiếu nhập`}
@@ -947,7 +965,7 @@ function Payables({ branchId }: { branchId: string }) {
           </div>
         )}
       </Card>
-      <Dialog open={open !== null} onClose={() => setOpen(null)} title={open ? `Công nợ · ${open.name}` : ''} wide>
+      <Dialog open={open !== null} onClose={() => setOpen(null)} title={open ? `Công nợ · ${open.name}` : ''} xwide>
         {open && <PayDialog supplierId={open.id} branchId={branchId} onDone={() => (setOpen(null), void load())} />}
       </Dialog>
     </div>

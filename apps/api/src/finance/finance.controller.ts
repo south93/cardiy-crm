@@ -27,6 +27,8 @@ const entrySchema = z.object({
 const debtList = z.object({ q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(30) });
 const collectSchema = z.object({ amount: money, method: z.enum(METHODS), note: z.string().trim().max(300).optional().nullable(), branchId: z.string().uuid() });
 
+const ymdQ = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
+const lineQuery = z.object({ from: ymdQ, to: ymdQ });
 const payList = z.object({ q: z.string().max(100).optional(), all: z.coerce.boolean().optional() });
 const paySchema = z.object({ amount: money, method: z.enum(['TIEN_MAT', 'CHUYEN_KHOAN', 'THE']), branchId: z.string().uuid(), note: z.string().trim().max(300).optional().nullable() });
 
@@ -69,6 +71,12 @@ export class FinanceController {
   @Get('payables')
   payables(@CurrentAuth() auth: RequestAuth, @Query(new ZodPipe(payList)) q: z.infer<typeof payList>) {
     return this.finance.payables(auth.access, q);
+  }
+
+  @RequirePermissions('finance.view')
+  @Get('payables/:supplierId/lines')
+  payableLines(@CurrentAuth() auth: RequestAuth, @Param('supplierId', ParseUUIDPipe) id: string, @Query(new ZodPipe(lineQuery)) q: z.infer<typeof lineQuery>) {
+    return this.finance.payableLines(auth.access, id, q);
   }
 
   @RequirePermissions('finance.view')

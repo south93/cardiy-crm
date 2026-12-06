@@ -76,6 +76,7 @@ export function Dialog({
   children,
   footer,
   wide,
+  xwide,
 }: {
   open: boolean;
   onClose: () => void;
@@ -83,6 +84,8 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Rộng gần hết màn hình (bảng nhiều cột) */
+  xwide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   // Đóng do code (open=false) thì không gọi onClose, tránh đóng nhầm hộp thoại khác vừa mở
@@ -109,7 +112,7 @@ export function Dialog({
       onClick={(e) => e.target === ref.current && onClose()}
       className={cn(
         'm-auto w-[calc(100%-2rem)] rounded-card border-0 bg-white p-0 shadow-card backdrop:bg-slate-900/30',
-        wide ? 'max-w-3xl' : 'max-w-lg',
+        xwide ? 'max-w-6xl' : wide ? 'max-w-3xl' : 'max-w-lg',
       )}
     >
       {open && (

@@ -7,6 +7,9 @@ import { reserveNumbers } from '../crm/counters';
 import { PrismaService } from '../prisma/prisma.service';
 import { allocateDebt, categoryLabel, isCategory } from './finance-rules';
 
+const METHOD_VI: Record<PaymentMethod, string> = { TIEN_MAT: 'tiền mặt', CHUYEN_KHOAN: 'chuyển khoản', THE: 'thẻ', BAO_HIEM: 'bảo hiểm' };
+const methodLabelVi = (m: PaymentMethod) => METHOD_VI[m] ?? m;
+
 const METHODS: PaymentMethod[] = ['TIEN_MAT', 'CHUYEN_KHOAN', 'THE', 'BAO_HIEM'];
 const num = (b: bigint | number | null | undefined) => Number(b ?? 0);
 type Tx = Prisma.TransactionClient;
@@ -255,6 +258,121 @@ export class FinanceService {
     });
     const [b] = await this.supplierBalances(this.prisma, a.tenantId, [supplierId]);
     return { supplier: { id: s.id, code: s.code, name: s.name, phone: s.phone }, ...b!, rows: ledger.reverse() };
+  }
+
+  /**
+   * Sổ chi tiết công nợ NCC theo từng mặt hàng (giống file đối chiếu Excel): mỗi dòng phiếu nhập là một dòng
+   * (số phiếu, ngày, diễn giải, chi nhánh, SL, đơn giá, thành tiền), xen các phiếu chi trả NCC; cột "Còn lại" luỹ kế.
+   * Lọc theo khoảng ngày: số dư đầu = nợ đầu kỳ + nhập − trả trước ngày bắt đầu.
+   * Đơn giá / thành tiền từng mặt hàng là giá nhập: chỉ người có quyền cost.view mới thấy; người khác thấy SL và tổng phiếu.
+   */
+  async payableLines(a: Access, supplierId: string, q: { from?: string; to?: string }) {
+    const s = await this.prisma.supplier.findFirst({ where: { id: supplierId, tenantId: a.tenantId, deletedAt: null } });
+    if (!s) throw new NotFoundException('Không tìm thấy nhà cung cấp');
+    const VN = 7 * 3_600_000;
+    const start = q.from ? new Date(new Date(`${q.from}T00:00:00.000Z`).getTime() - VN) : null;
+    const end = q.to ? new Date(new Date(`${q.to}T00:00:00.000Z`).getTime() - VN + 86_400_000) : null;
+    if ((start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime())) || (start && end && end <= start)) throw new BadRequestException('Khoảng ngày không hợp lệ');
+    const range = { ...(start ? { gte: start } : {}), ...(end ? { lt: end } : {}) };
+    const seesCost = a.permissions.includes('cost.view');
+
+    const [docs, pays, before] = await Promise.all([
+      this.prisma.stockDocument.findMany({ where: { tenantId: a.tenantId, type: 'NHAP', supplierId, createdAt: range }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.cashEntry.findMany({ where: { tenantId: a.tenantId, category: 'CHI_NHA_CUNG_CAP', supplierId, voidedAt: null, occurredAt: range }, orderBy: { occurredAt: 'asc' } }),
+      start
+        ? Promise.all([
+            this.prisma.stockDocument.aggregate({ where: { tenantId: a.tenantId, type: 'NHAP', supplierId, createdAt: { lt: start } }, _sum: { total: true } }),
+            this.prisma.cashEntry.aggregate({ where: { tenantId: a.tenantId, category: 'CHI_NHA_CUNG_CAP', supplierId, voidedAt: null, occurredAt: { lt: start } }, _sum: { amount: true } }),
+          ])
+        : null,
+    ]);
+    const moves = await this.prisma.stockMovement.findMany({
+      where: { tenantId: a.tenantId, documentId: { in: docs.map((d) => d.id) }, kind: 'NHAP_HANG' },
+      orderBy: { seq: 'asc' },
+      select: { documentId: true, quantity: true, unitCost: true, product: { select: { code: true, name: true, unit: true } } },
+    });
+    const userIds = [...new Set([...docs.map((d) => d.createdBy), ...pays.map((p) => p.createdBy)].filter((x): x is string => !!x))];
+    const [users, branches] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } }),
+      this.prisma.branch.findMany({ where: { tenantId: a.tenantId }, select: { id: true, code: true } }),
+    ]);
+    const uname = new Map(users.map((u) => [u.id, u.fullName]));
+    const bcode = new Map(branches.map((b) => [b.id, b.code]));
+
+    const opening = num(s.openingPayable) + (before ? num(before[0]._sum.total) - num(before[1]._sum.amount) : 0);
+    type Line = {
+      kind: 'NHAP' | 'TRA';
+      docId: string;
+      code: string;
+      refNo: string | null;
+      at: Date;
+      branch: string;
+      productCode: string | null;
+      description: string;
+      unit: string | null;
+      qty: number | null;
+      unitPrice: number | null;
+      amount: number | null;
+      /** Tổng phiếu (ghi ở dòng cuối mỗi phiếu nhập) */
+      docTotal: number | null;
+      paid: number | null;
+      balance: number | null;
+      by: string | null;
+    };
+    const events = [...docs.map((d) => ({ at: d.createdAt, doc: d, pay: null })), ...pays.map((p) => ({ at: p.occurredAt, doc: null, pay: p }))].sort((x, y) => x.at.getTime() - y.at.getTime());
+    let run = opening;
+    const rows: Line[] = [];
+    for (const e of events) {
+      if (e.pay) {
+        const p = e.pay;
+        run -= num(p.amount);
+        rows.push({ kind: 'TRA', docId: p.id, code: p.code, refNo: null, at: p.occurredAt, branch: bcode.get(p.branchId) ?? '', productCode: null, description: `Trả tiền NCC (${methodLabelVi(p.method)})${p.note ? ` · ${p.note}` : ''}`, unit: null, qty: null, unitPrice: null, amount: null, docTotal: null, paid: num(p.amount), balance: run, by: p.createdBy ? (uname.get(p.createdBy) ?? null) : null });
+        continue;
+      }
+      const d = e.doc!;
+      const lines = moves.filter((m) => m.documentId === d.id);
+      const base = { kind: 'NHAP' as const, docId: d.id, code: d.code, refNo: d.refNo, at: d.createdAt, branch: bcode.get(d.branchId) ?? '', paid: null, by: d.createdBy ? (uname.get(d.createdBy) ?? null) : null };
+      if (!lines.length) {
+        run += num(d.total);
+        rows.push({ ...base, productCode: null, description: d.note ?? 'Phiếu nhập', unit: null, qty: null, unitPrice: null, amount: seesCost ? num(d.total) : null, docTotal: num(d.total), balance: run });
+        continue;
+      }
+      let sum = 0;
+      lines.forEach((m, i) => {
+        const qty = Number(m.quantity);
+        const amount = Math.round(qty * num(m.unitCost));
+        sum += amount;
+        const last = i === lines.length - 1;
+        // Chênh làm tròn (nếu có) dồn vào dòng cuối để số dư khớp tổng phiếu
+        if (last) run += num(d.total) - (seesCost ? sum - amount : 0);
+        else if (seesCost) run += amount;
+        rows.push({
+          ...base,
+          productCode: m.product.code,
+          description: m.product.name,
+          unit: m.product.unit,
+          qty,
+          unitPrice: seesCost ? num(m.unitCost) : null,
+          amount: seesCost ? amount : null,
+          docTotal: last ? num(d.total) : null,
+          // Không có quyền giá nhập: chỉ hiện số dư sau cả phiếu (tránh suy ra giá từng mặt hàng)
+          balance: seesCost || last ? run : null,
+        });
+      });
+    }
+    const purchased = docs.reduce((t, d) => t + num(d.total), 0);
+    const paid = pays.reduce((t, p) => t + num(p.amount), 0);
+    return {
+      supplier: { id: s.id, code: s.code, name: s.name, phone: s.phone },
+      from: q.from ?? null,
+      to: q.to ?? null,
+      seesCost,
+      opening,
+      purchased,
+      paid,
+      closing: opening + purchased - paid,
+      rows,
+    };
   }
 
   async paySupplier(a: Access, supplierId: string, dto: { amount: number; method: PaymentMethod; branchId: string; note?: string | null }, ip?: string) {

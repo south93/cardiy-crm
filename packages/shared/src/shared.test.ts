@@ -160,6 +160,25 @@ test('export XLSX: tạo file ZIP OOXML hợp lệ với header và nội dung t
   assert.ok(text.includes('Danh sách xe'));
 });
 
+test('export XLSX: dòng tiêu đề phía trên bảng, định dạng tiền có dấu phân cách', async () => {
+  const { buildXlsx } = await import('./export');
+  const bytes = buildXlsx(
+    'Đối chiếu',
+    [
+      { header: 'Diễn giải', value: (r: { name: string; amount: number }) => r.name },
+      { header: 'Thành tiền', value: (r) => r.amount, numFmt: 'money' },
+    ],
+    [{ name: 'Lốp', amount: 2138000 }],
+    { title: ['ĐỐI CHIẾU CÔNG NỢ', 'Kỳ: 01/10/2026 – 31/10/2026'] },
+  );
+  const text = Buffer.from(bytes).toString('utf8');
+  assert.ok(text.includes('<c r="A1" t="inlineStr" s="3"><is><t xml:space="preserve">ĐỐI CHIẾU CÔNG NỢ'));
+  assert.ok(text.includes('<row r="4" ht="22" customHeight="1"><c r="A4"'));
+  assert.ok(text.includes('<c r="B5" s="2" t="n"><v>2138000</v></c>'));
+  assert.ok(text.includes('<autoFilter ref="A4:B5"/>'));
+  assert.ok(text.includes('numFmtId="3"'));
+});
+
 test('HTML cộng đồng: lọc XSS, giữ định dạng WYSIWYG và làm mới link R2 cho ảnh chèn trong bài', async () => {
   const { sanitizeCommunityHtml, extractEmbeddedFileIds, injectResolvedFileUrls, stripHtmlToText } = await import('./html');
   const fid = '11111111-2222-3333-4444-555555555555';

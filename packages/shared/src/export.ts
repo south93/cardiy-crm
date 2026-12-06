@@ -6,6 +6,13 @@ export interface ExportColumn<T> {
   value: (row: T, index: number) => ExportCell;
   /** Độ rộng cột gợi ý (ký tự); bỏ trống sẽ tự tính theo nội dung */
   width?: number;
+  /** Định dạng số trong Excel: money = có dấu phân cách hàng nghìn (1.250.000) */
+  numFmt?: 'money';
+}
+
+export interface XlsxOptions {
+  /** Các dòng tiêu đề in đậm phía trên bảng (VD tên NCC, kỳ đối chiếu) */
+  title?: string[];
 }
 
 function stripInvalidXml(s: string): string {
@@ -191,8 +198,11 @@ function buildZipStore(files: { name: string; content: string }[]): Uint8Array {
 }
 
 /** Tạo file Excel (.xlsx) hợp lệ theo chuẩn OOXML, không cần thư viện ngoài. */
-export function buildXlsx<T>(sheetName: string, columns: readonly ExportColumn<T>[], rows: readonly T[]): Uint8Array {
+export function buildXlsx<T>(sheetName: string, columns: readonly ExportColumn<T>[], rows: readonly T[], opts: XlsxOptions = {}): Uint8Array {
   const safeName = safeSheetName(sheetName);
+  const titles = (opts.title ?? []).filter((t) => t.trim());
+  // Dòng tiêu đề bảng nằm ngay sau các dòng tiêu đề trang
+  const headRow = titles.length ? titles.length + 2 : 1;
   const widths = columns.map((c) => c.width ?? Math.max(10, c.header.length + 4));
 
   const cellGrid: ExportCell[][] = rows.map((row, idx) =>
@@ -211,17 +221,17 @@ export function buildXlsx<T>(sheetName: string, columns: readonly ExportColumn<T
     : '';
 
   const headerCells = columns
-    .map((c, i) => `<c r="${excelColName(i)}1" t="inlineStr" s="1"><is><t xml:space="preserve">${escXml(c.header)}</t></is></c>`)
+    .map((c, i) => `<c r="${excelColName(i)}${headRow}" t="inlineStr" s="1"><is><t xml:space="preserve">${escXml(c.header)}</t></is></c>`)
     .join('');
 
   const dataRowsXml = cellGrid
     .map((vals, rowIdx) => {
-      const rNum = rowIdx + 2;
+      const rNum = rowIdx + headRow + 1;
       const cells = vals
         .map((v, colIdx) => {
           const ref = `${excelColName(colIdx)}${rNum}`;
           if (typeof v === 'number' && Number.isFinite(v)) {
-            return `<c r="${ref}" t="n"><v>${v}</v></c>`;
+            return `<c r="${ref}"${columns[colIdx]!.numFmt === 'money' ? ' s="2"' : ''} t="n"><v>${v}</v></c>`;
           }
           const txt = cellText(v);
           if (!txt) return '';
@@ -234,16 +244,20 @@ export function buildXlsx<T>(sheetName: string, columns: readonly ExportColumn<T
     .join('');
 
   const lastCol = excelColName(Math.max(0, columns.length - 1));
-  const lastRow = rows.length + 1;
-  const autoFilterXml = columns.length ? `<autoFilter ref="A1:${lastCol}${lastRow}"/>` : '';
+  const lastRow = rows.length + headRow;
+  const autoFilterXml = columns.length ? `<autoFilter ref="A${headRow}:${lastCol}${lastRow}"/>` : '';
+  const titleXml = titles
+    .map((t, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="inlineStr" s="${i === 0 ? 3 : 4}"><is><t xml:space="preserve">${escXml(t)}</t></is></c></row>`)
+    .join('');
 
   const worksheetXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
     colsXml +
     '<sheetData>' +
-    `<row r="1" ht="22" customHeight="1">${headerCells}</row>` +
+    titleXml +
+    `<row r="${headRow}" ht="22" customHeight="1">${headerCells}</row>` +
     dataRowsXml +
     '</sheetData>' +
     autoFilterXml +
@@ -252,9 +266,10 @@ export function buildXlsx<T>(sheetName: string, columns: readonly ExportColumn<T
   const stylesXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts count="2">' +
+    '<fonts count="3">' +
     '<font><sz val="11"/><name val="Calibri"/></font>' +
     '<font><b/><sz val="11"/><color rgb="FF1E293B"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="14"/><color rgb="FF1E293B"/><name val="Calibri"/></font>' +
     '</fonts>' +
     '<fills count="3">' +
     '<fill><patternFill patternType="none"/></fill>' +
@@ -266,9 +281,12 @@ export function buildXlsx<T>(sheetName: string, columns: readonly ExportColumn<T
     '<border><left/><right/><top/><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border>' +
     '</borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="2">' +
+    '<cellXfs count="5">' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
     '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+    '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
     '</cellXfs>' +
     '</styleSheet>';
 
