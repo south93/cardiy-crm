@@ -2,6 +2,7 @@
 
 import { Button } from '@cardiy/ui';
 import { Package, Trash2, Wrench } from 'lucide-react';
+import { OrderLinesImport } from '@/components/order-lines-import';
 import { ProductPicker } from '@/components/product-picker';
 import { useAuth } from '@/lib/auth';
 import { fmtMoney } from '@/lib/crm';
@@ -173,7 +174,7 @@ export function OrderItemsEditor({
         </table>
       </div>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => onChange([...rows, newItem('DICH_VU', lastSection)])}>
             <Wrench className="h-4 w-4" />
             Thêm dịch vụ
@@ -182,6 +183,7 @@ export function OrderItemsEditor({
             <Package className="h-4 w-4" />
             Thêm phụ tùng
           </Button>
+          <OrderLinesImport rows={rows} onChange={onChange} section={lastSection} />
         </div>
         <dl className="w-full max-w-xs space-y-1.5 text-sm">
           <div className="flex justify-between">

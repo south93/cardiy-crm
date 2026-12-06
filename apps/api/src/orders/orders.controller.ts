@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { CurrentAuth, RequirePermissions } from '../common/auth.decorators';
@@ -88,6 +89,15 @@ export class OrdersController {
   @Get('staff-options')
   staff(@CurrentAuth() auth: RequestAuth, @Query('branchId', ParseUUIDPipe) branchId: string) {
     return this.orders.staffOptions(auth.access, branchId);
+  }
+
+  /** Đọc file Excel dòng hàng để điền vào đơn (chưa ghi gì) */
+  @RequirePermissions('ro.manage')
+  @HttpCode(200)
+  @Post('import-lines')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
+  importLines(@CurrentAuth() auth: RequestAuth, @UploadedFile() file?: Express.Multer.File) {
+    return this.orders.importLines(file, auth.access);
   }
 
   @RequirePermissions('ro.view')

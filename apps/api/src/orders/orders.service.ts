@@ -12,6 +12,9 @@ import { MaintenanceService } from '../serials/serials';
 import { OrderMediaService, type IntakeInput, type PhotoInputItem } from './media';
 import { adjustmentsSum, checkAdjustments, EDITABLE_STATUSES, lineAmount, OPEN_STATUSES, orderTotals, paymentState, STATUS_LABEL, transitionError, type ItemInput, type OrderStatus } from './order-rules';
 import { expirePendingQuotes } from './quotes';
+import { decodeFile, mapHeaders, parseTable } from '../imports/appsheet';
+import { readXlsxTables } from '../imports/legacy/reader';
+import { analyzeOrderLines, ORDER_LINE_COLUMNS } from './order-import-rules';
 import { ZaloService } from '../zalo/zalo';
 
 export const orderCode = (n: number) => `DH${String(n).padStart(6, '0')}`;
@@ -80,6 +83,49 @@ export class OrdersService {
     private readonly media: OrderMediaService,
     private readonly maintenance: MaintenanceService,
   ) {}
+
+  /**
+   * Đọc file Excel / CSV dòng hàng (VD chi tiết đơn xuất từ AppSheet) → các dòng hạng mục để điền vào đơn.
+   * Chưa ghi gì: trang web thêm vào bảng hạng mục, người dùng xem lại rồi lưu đơn như bình thường.
+   */
+  async importLines(file: { buffer: Buffer; originalname: string } | undefined, a: Access) {
+    if (!file?.buffer?.length) throw new BadRequestException('Chưa chọn file');
+    let table: { headers: string[]; rows: string[][] };
+    if (file.buffer.subarray(0, 2).toString('latin1') === 'PK') {
+      let sheets: Awaited<ReturnType<typeof readXlsxTables>>;
+      try {
+        sheets = await readXlsxTables(file.buffer);
+      } catch {
+        throw new BadRequestException('Không đọc được file Excel. Hãy lưu lại dạng .xlsx hoặc xuất CSV.');
+      }
+      const ok = (h: string[]) => {
+        const c = mapHeaders(h, ORDER_LINE_COLUMNS);
+        return c.name !== undefined || c.code !== undefined;
+      };
+      table = sheets.find((t) => ok(t.headers)) ?? sheets[0] ?? { headers: [], rows: [] };
+    } else {
+      const d = decodeFile(file.buffer);
+      if (d.lossy) throw new BadRequestException('File mất dấu tiếng Việt (bảng mã cũ). Hãy lưu lại dạng "CSV UTF-8" hoặc .xlsx.');
+      table = parseTable(d.text);
+    }
+    if (!table.rows.length) throw new BadRequestException('File không có dòng dữ liệu nào');
+    const products = await this.prisma.product.findMany({
+      where: { tenantId: a.tenantId, deletedAt: null, active: true },
+      select: { id: true, code: true, name: true, kind: true, unit: true, salePrice: true, searchText: true },
+    });
+    let r: ReturnType<typeof analyzeOrderLines>;
+    try {
+      r = analyzeOrderLines(
+        table.headers,
+        table.rows,
+        products.map((p) => ({ ...p, salePrice: Number(p.salePrice) })),
+      );
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    if (!r.lines.length) throw new BadRequestException(r.issues[0]?.message ?? 'Không có dòng hàng nào nhập được');
+    return { fileName: Buffer.from(file.originalname, 'latin1').toString('utf8').slice(0, 200), ...r, issues: r.issues.slice(0, 200) };
+  }
 
   /** Người không có quyền về tiền (vd. KTV) không thấy giá. */
   private seesMoney(a: Access) {
