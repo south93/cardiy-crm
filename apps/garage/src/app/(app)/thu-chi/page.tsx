@@ -380,7 +380,7 @@ function CashBook({ branchId }: { branchId: string }) {
                 ]}
               />
             </div>
-            <table className="w-full text-sm">
+            <table className="m-cards w-full text-sm" data-testid="cash-by-method">
               <thead>
                 <tr className="text-left text-xs text-slate-500">
                   <th className="pb-2 font-medium">Hình thức</th>
@@ -396,11 +396,11 @@ function CashBook({ branchId }: { branchId: string }) {
                   if (!x.opening && !x.thu && !x.chi) return null;
                   return (
                     <tr key={m.value} className="border-t border-slate-50">
-                      <td className="py-1.5">{m.label}</td>
-                      <td className="py-1.5 text-right tabular-nums">{fmtMoney(x.opening)}</td>
-                      <td className="py-1.5 text-right tabular-nums text-mint-700">{fmtMoney(x.thu)}</td>
-                      <td className="py-1.5 text-right tabular-nums text-rose-600">{fmtMoney(x.chi)}</td>
-                      <td className="py-1.5 text-right font-semibold tabular-nums">{fmtMoney(x.closing)}</td>
+                      <td className="py-1.5 font-medium m-full" data-label="Hình thức">{m.label}</td>
+                      <td className="py-1.5 text-right tabular-nums" data-label="Tồn đầu">{fmtMoney(x.opening)}</td>
+                      <td className="py-1.5 text-right tabular-nums text-mint-700" data-label="Thu">{fmtMoney(x.thu)}</td>
+                      <td className="py-1.5 text-right tabular-nums text-rose-600" data-label="Chi">{fmtMoney(x.chi)}</td>
+                      <td className="py-1.5 text-right font-semibold tabular-nums" data-label="Tồn cuối">{fmtMoney(x.closing)}</td>
                     </tr>
                   );
                 })}
