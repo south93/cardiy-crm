@@ -91,4 +91,43 @@ describe('Quỹ đầu kỳ chi nhánh & công nợ phải trả nhà cung cấp
     expect((await request(http).get('/api/finance/payables').query({ q: name }).set(bearer(kt)).expect(200)).body.items).toHaveLength(0);
     expect((await request(http).get('/api/finance/payables').query({ q: name, all: 'true' }).set(bearer(kt)).expect(200)).body.items).toHaveLength(1);
   });
+
+  it('sổ chi tiết công nợ NCC theo từng mặt hàng: số dư luỹ kế, lọc kỳ, ẩn giá nhập với người không có quyền giá vốn', async () => {
+    const t = tag();
+    const sup = await request(http).post('/api/suppliers').set(bearer(tk)).send({ name: `NCC Chi tiết ${t}`, openingPayable: 1_000_000 }).expect(201);
+    const mk = (name: string) => request(http).post('/api/products').set(bearer(owner)).send({ name: `${name} ${t}`, kind: 'PHU_TUNG', unit: 'cái', salePrice: 900_000 }).expect(201);
+    const a = (await mk('Lốp chi tiết A')).body;
+    const b = (await mk('Ruột chi tiết B')).body;
+    await request(http)
+      .post('/api/stock-documents')
+      .set(bearer(owner))
+      .send({ type: 'NHAP', branchId: cn1, supplierId: sup.body.id, refNo: 'HD-CT-1', lines: [{ productId: a.id, quantity: '2', unitCost: 1_069_000 }, { productId: b.id, quantity: '3', unitCost: 82_000 }] })
+      .expect(201);
+    await request(http).post(`/api/finance/payables/${sup.body.id}/pay`).set(bearer(kt)).send({ amount: 500_000, method: 'TIEN_MAT', branchId: cn1, note: 'Trả bớt' }).expect(201);
+
+    const d = (await request(http).get(`/api/finance/payables/${sup.body.id}/lines`).set(bearer(owner)).expect(200)).body;
+    expect(d).toMatchObject({ seesCost: true, opening: 1_000_000, purchased: 2_384_000, paid: 500_000, closing: 2_884_000 });
+    expect(d.rows.map((r: { kind: string; description: string; qty: number | null; unitPrice: number | null; amount: number | null; paid: number | null; balance: number }) => [r.kind, r.description.replace(` ${t}`, ''), r.qty, r.unitPrice, r.amount, r.paid, r.balance])).toEqual([
+      ['NHAP', 'Lốp chi tiết A', 2, 1_069_000, 2_138_000, null, 3_138_000],
+      ['NHAP', 'Ruột chi tiết B', 3, 82_000, 246_000, null, 3_384_000],
+      ['TRA', expect.stringContaining('Trả tiền NCC (tiền mặt) · Trả bớt'), null, null, null, 500_000, 2_884_000],
+    ]);
+    expect(d.rows[0]).toMatchObject({ code: expect.stringMatching(/^PN/), refNo: 'HD-CT-1', branch: 'CN1', by: expect.any(String) });
+
+    // Kế toán (không có quyền giá vốn): thấy SL, tổng phiếu ở dòng cuối, không thấy đơn giá từng mặt hàng
+    const k = (await request(http).get(`/api/finance/payables/${sup.body.id}/lines`).set(bearer(kt)).expect(200)).body;
+    expect(k.seesCost).toBe(false);
+    expect(k.rows.map((r: { unitPrice: number | null; amount: number | null; docTotal: number | null; balance: number | null }) => [r.unitPrice, r.amount, r.docTotal, r.balance])).toEqual([
+      [null, null, null, null],
+      [null, null, 2_384_000, 3_384_000],
+      [null, null, null, 2_884_000],
+    ]);
+
+    // Lọc kỳ: từ ngày mai → số dư đầu kỳ đã gồm mọi phát sinh trước đó, không còn dòng nào
+    const tomorrow = new Date(Date.now() + 7 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
+    const f = (await request(http).get(`/api/finance/payables/${sup.body.id}/lines`).query({ from: tomorrow }).set(bearer(owner)).expect(200)).body;
+    expect(f).toMatchObject({ opening: 2_884_000, purchased: 0, paid: 0, closing: 2_884_000, rows: [] });
+    await request(http).get(`/api/finance/payables/${sup.body.id}/lines`).query({ from: 'abc' }).set(bearer(owner)).expect(400);
+    await request(http).get(`/api/finance/payables/${sup.body.id}/lines`).set(bearer(sales)).expect(403);
+  });
 });

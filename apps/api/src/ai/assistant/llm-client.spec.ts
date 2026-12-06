@@ -1,4 +1,4 @@
-import { callLlm, endpointOf, type LlmConfig, type LlmTurn } from './llm-client';
+import { callLlm, endpointOf, listModels, type LlmConfig, type LlmTurn } from './llm-client';
 
 const base: LlmConfig = { wireApi: 'chat_completions', baseUrl: 'https://ai.example.com/v1', apiKey: 'sk-test-123456', model: 'm1', headers: { 'X-Extra': 'y' }, maxOutputTokens: 500 };
 
@@ -99,5 +99,22 @@ describe('Anthropic Messages', () => {
     expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     expect(msgs[2]!.content[0]!.type).toBe('tool_result');
     expect(r.toolCalls).toEqual([{ id: 't9', name: 'get_order', args: { code: 'DH1' } }]);
+  });
+});
+
+describe('Lỗi nhà cung cấp & danh sách model', () => {
+  it('giải thích rõ khi cổng chỉ cho dùng trong công cụ lập trình', async () => {
+    const { fn } = fakeFetch([{ status: 403, body: { error: { message: '本站仅支持编程客户端使用：Codex、Claude Code、Cursor。脚本、SDK 直连和第三方聊天客户端暂不支持' } } }]);
+    await expect(callLlm({ ...base, wireApi: 'responses' }, { system: 'S', turns: [{ role: 'user', text: 'hi' }] }, { fetchImpl: fn })).rejects.toThrow(/chỉ cho dùng key này trong các công cụ lập trình/);
+  });
+
+  it('lấy danh sách model từ {Base URL}/models', async () => {
+    const calls: string[] = [];
+    const fn = (async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify({ data: [{ id: 'm-b' }, { id: 'm-a' }, { id: 'm-a' }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await expect(listModels({ ...base, baseUrl: 'https://ai.example.com/v1/chat/completions' }, { fetchImpl: fn })).resolves.toEqual(['m-a', 'm-b']);
+    expect(calls[0]).toBe('https://ai.example.com/v1/models');
   });
 });

@@ -26,12 +26,15 @@ export function downloadTableExport<T>({
   sheetName,
   columns,
   rows,
+  title,
 }: {
   format: ExportFormat;
   filename: string;
   sheetName?: string;
   columns: readonly ExportColumn<T>[];
   rows: readonly T[];
+  /** Dòng tiêu đề phía trên bảng (chỉ file Excel) */
+  title?: string[];
 }): void {
   const base = `${filename}-${todayVnSlug()}`;
   if (format === 'csv') {
@@ -39,7 +42,7 @@ export function downloadTableExport<T>({
     triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${base}.csv`);
     return;
   }
-  const bytes = buildXlsx(sheetName ?? filename, columns, rows);
+  const bytes = buildXlsx(sheetName ?? filename, columns, rows, { title });
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   triggerDownload(
     new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),

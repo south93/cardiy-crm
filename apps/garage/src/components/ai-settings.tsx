@@ -48,8 +48,9 @@ function toForm(v: AiConfigView): Form {
 export function AiSettingsTab() {
   const [view, setView] = useState<AiConfigView | null>(null);
   const [f, setF] = useState<Form | null>(null);
-  const [busy, setBusy] = useState<'save' | 'test' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'test' | 'models' | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [models, setModels] = useState<string[] | null>(null);
 
   const load = useCallback(async () => {
     const v = await api<AiConfigView>('/ai-assistant/config');
@@ -90,6 +91,20 @@ export function AiSettingsTab() {
       setMsg({ ok: true, text: 'Đã lưu cấu hình Trợ lý AI' });
     } catch (e) {
       setMsg({ ok: false, text: errText(e, 'Không lưu được') });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function loadModels() {
+    setBusy('models');
+    setMsg(null);
+    try {
+      const r = await api<{ models: string[] }>('/ai-assistant/config/models');
+      setModels(r.models);
+      if (!r.models.length) setMsg({ ok: false, text: 'Nhà cung cấp không trả về model nào' });
+    } catch (e) {
+      setMsg({ ok: false, text: errText(e, 'Không lấy được danh sách model') });
     } finally {
       setBusy(null);
     }
@@ -140,17 +155,27 @@ export function AiSettingsTab() {
             )}
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Model" hint="VD: gpt-5-mini, claude-sonnet-5-5, gemini-2.5-flash">
+            <Field label="Model" hint={models?.length ? `${models.length} model của nhà cung cấp: gõ để chọn` : "VD: gpt-5-mini, claude-sonnet-5-5, gemini-2.5-flash. Bấm “Lấy DS” (sau khi lưu) để xem model của nhà cung cấp"}>
               {(id) => (
-                <Input id={id} value={f.model} onChange={(e) => set({ model: e.target.value })} data-testid="ai-model" />
+                <div className="flex gap-2">
+                  <Input id={id} list="ai-model-list" value={f.model} onChange={(e) => set({ model: e.target.value })} data-testid="ai-model" />
+                  <Button variant="outline" className="shrink-0 whitespace-nowrap px-3" onClick={loadModels} disabled={busy !== null || !c} title="Lấy danh sách model theo cấu hình đã lưu" data-testid="ai-list-models">
+                    {busy === 'models' ? '…' : 'Lấy DS'}
+                  </Button>
+                </div>
               )}
             </Field>
             <Field label="Model đọc ảnh (tuỳ chọn)" hint="Trống = dùng model chính. Model phải đọc được ảnh">
               {(id) => (
-                <Input id={id} value={f.visionModel} onChange={(e) => set({ visionModel: e.target.value })} data-testid="ai-vision-model" />
+                <Input id={id} list="ai-model-list" value={f.visionModel} onChange={(e) => set({ visionModel: e.target.value })} data-testid="ai-vision-model" />
               )}
             </Field>
           </div>
+          <datalist id="ai-model-list">
+            {(models ?? []).map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
           <Field label="API key" hint={c?.hasApiKey ? `Đang lưu: ${c.apiKeyHint}. Để trống = giữ key cũ` : 'Dán API key của nhà cung cấp'}>
             {(id) => (
               <Input id={id} type="password" autoComplete="off" value={f.apiKey} disabled={f.clearKey} onChange={(e) => set({ apiKey: e.target.value })} placeholder={c?.hasApiKey ? '••••••••' : 'sk-…'} data-testid="ai-api-key" />

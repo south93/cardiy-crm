@@ -55,7 +55,7 @@ import {
   vnDay,
 } from './assistant-rules';
 import { AssistantTools, SCOPE_LABEL } from './assistant-tools';
-import { callLlm, LlmError, WIRE_APIS, type LlmConfig, type LlmImage, type LlmTurn } from './llm-client';
+import { callLlm, listModels, LlmError, WIRE_APIS, type LlmConfig, type LlmImage, type LlmTurn } from './llm-client';
 
 const MAX_TOOL_ROUNDS = 6;
 const MAX_TOOL_RESULT_CHARS = 15_000;
@@ -300,6 +300,19 @@ export class AssistantService {
     }
   }
 
+  /** Lấy danh sách model của nhà cung cấp theo cấu hình đã lưu */
+  async models(a: Access) {
+    this.assertGarage(a);
+    const row = await this.cfgRow(a.tenantId);
+    if (!row) throw new BadRequestException('Chưa lưu cấu hình');
+    await this.safeUrl(row.baseUrl);
+    try {
+      return { models: await listModels(this.llmConfig(row)) };
+    } catch (e) {
+      throw new BadRequestException(e instanceof LlmError ? e.message : (e as Error).message);
+    }
+  }
+
   // ---------------- Chat ----------------
 
   async status(a: Access) {
@@ -520,6 +533,12 @@ export class AssistantController {
   @Post('config/test')
   testConfig(@CurrentAuth() auth: RequestAuth) {
     return this.svc.testConfig(auth.access);
+  }
+
+  @RequirePermissions('ai.manage')
+  @Get('config/models')
+  models(@CurrentAuth() auth: RequestAuth) {
+    return this.svc.models(auth.access);
   }
 
   @RequirePermissions('ai.chat')
