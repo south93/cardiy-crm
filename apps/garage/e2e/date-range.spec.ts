@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { loginUI, PHONES, randomPhone, randomPlate } from './helpers';
 
-const day = (offset = 0) => {
-  const d = new Date(Date.now() + offset * 86_400_000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+// Ngày theo giờ Việt Nam (máy chủ hiểu ngày lọc theo giờ VN); trình duyệt cũng đặt múi giờ VN.
+// Không làm vậy thì từ 17h–24h UTC (0h–7h sáng VN) "hôm nay" của máy chạy test lệch một ngày.
+const day = (offset = 0) => new Date(Date.now() + 7 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 
 test.describe('Lọc danh sách theo thời gian', () => {
+  test.use({ timezoneId: 'Asia/Ho_Chi_Minh' });
   test.skip(({ isMobile }) => isMobile, 'bảng quản lý xem trên máy tính');
 
   test('đơn hoàn thành: hôm nay / tuỳ chọn ngày; xuất Excel đúng khoảng ngày', async ({ page, request }) => {

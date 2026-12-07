@@ -4,6 +4,7 @@ import { loginUI, PHONES } from './helpers';
 
 test.describe('Sổ nhập liệu & mã nhóm hàng & CVDV', () => {
   test.skip(({ isMobile }) => isMobile, 'làm trên máy tính');
+  test.use({ timezoneId: 'Asia/Ho_Chi_Minh' });
 
   test('chủ garage: đặt mã viết tắt cho nhóm hàng; Tạo đơn chọn được CVDV / Sale; Đơn hoàn thành xuất sổ nhập liệu', async ({ page, request }) => {
     const api = process.env.API_URL ?? 'http://localhost:4000';
