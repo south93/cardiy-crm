@@ -7,6 +7,7 @@ import { QUOTE_STATUS } from '@/components/order-quote-card';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { ExportButton } from '@/components/export-button';
+import { JournalExportButton } from '@/components/journal-export';
 import { Pager } from '@/components/pager';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -131,6 +132,7 @@ export function OrderListView({ view }: { view: 'open' | 'done' }) {
             ...(view === 'open' ? [{ header: 'Hẹn giao', value: (o: OrderRow) => (o.promisedAt ? fmtDateTime(o.promisedAt) : '') }] : []),
           ]}
         />
+        {view === 'done' && branch !== null && <JournalExportButton branch={branch} range={range} />}
         {can('ro.manage') && (
           <Link href="/ban-hang">
             <Button>

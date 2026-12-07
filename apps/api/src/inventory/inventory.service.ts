@@ -128,10 +128,11 @@ export class InventoryService {
       rows = await this.prisma.productCategory.findMany({ where: { tenantId: a.tenantId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
     }
     const counts = new Map((await this.prisma.product.groupBy({ by: ['categoryId'], where: { tenantId: a.tenantId, deletedAt: null }, _count: true })).map((c) => [c.categoryId, c._count]));
+    const codes = new Map((await this.prisma.productCategoryCode.findMany({ where: { tenantId: a.tenantId } })).map((c) => [c.categoryId, c.code]));
     const top = rows.filter((r) => !r.parentId);
     return top.map((t) => {
-      const children = rows.filter((r) => r.parentId === t.id).map((c) => ({ id: c.id, name: c.name, count: counts.get(c.id) ?? 0 }));
-      return { id: t.id, name: t.name, count: (counts.get(t.id) ?? 0) + children.reduce((s, c) => s + c.count, 0), children };
+      const children = rows.filter((r) => r.parentId === t.id).map((c) => ({ id: c.id, name: c.name, code: codes.get(c.id) ?? null, count: counts.get(c.id) ?? 0 }));
+      return { id: t.id, name: t.name, code: codes.get(t.id) ?? null, count: (counts.get(t.id) ?? 0) + children.reduce((s, c) => s + c.count, 0), children };
     });
   }
 
@@ -146,10 +147,20 @@ export class InventoryService {
     return this.prisma.productCategory.create({ data: { tenantId: a.tenantId, parentId: dto.parentId ?? null, name: dto.name.trim(), sortOrder: 99 } });
   }
 
-  async renameCategory(a: Access, id: string, name: string) {
+  /** Đổi tên nhóm và / hoặc mã viết tắt (VD DVL, PTBD); code rỗng = bỏ mã */
+  async renameCategory(a: Access, id: string, dto: { name?: string; code?: string | null }) {
     const c = await this.prisma.productCategory.findFirst({ where: { id, tenantId: a.tenantId } });
     if (!c) throw new NotFoundException('Không tìm thấy nhóm');
-    await this.prisma.productCategory.update({ where: { id }, data: { name: name.trim() } });
+    if (dto.name?.trim()) await this.prisma.productCategory.update({ where: { id }, data: { name: dto.name.trim() } });
+    if (dto.code !== undefined) {
+      const code = dto.code?.trim().toUpperCase() || null;
+      if (!code) await this.prisma.productCategoryCode.deleteMany({ where: { categoryId: id } });
+      else {
+        const dup = await this.prisma.productCategoryCode.findFirst({ where: { tenantId: a.tenantId, code, categoryId: { not: id } } });
+        if (dup) throw new ConflictException(`Mã ${code} đã dùng cho nhóm khác`);
+        await this.prisma.productCategoryCode.upsert({ where: { categoryId: id }, create: { categoryId: id, tenantId: a.tenantId, code }, update: { code } });
+      }
+    }
     return { status: 'ok' };
   }
 

@@ -3066,3 +3066,14 @@ model AiUsageDaily {
   @@id([tenantId, day, membershipId])
   @@map("ai_usage_daily")
 }
+
+/// Mã viết tắt của nhóm sản phẩm (VD DVL, PTBD, LX) dùng trên sổ nhập liệu / file xuất
+model ProductCategoryCode {
+  categoryId String   @id @map("category_id") @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  code       String
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, code])
+  @@map("product_category_codes")
+}
