@@ -1,7 +1,7 @@
 'use client';
 
 import { Alert, Badge, Button, Card, Dialog, Input, Select, Spinner } from '@cardiy/ui';
-import { CaseSensitive, ChevronDown, FileUp, FolderPlus, ListTree, Plus, Search, Trash2 } from 'lucide-react';
+import { CaseSensitive, ChevronDown, FileUp, FolderPlus, ListTree, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -38,7 +38,8 @@ function Catalog() {
   const [reload, setReload] = useState(0);
   // Điện thoại: danh mục thu gọn mặc định, bấm để mở
   const [catsOpen, setCatsOpen] = useState(false);
-  const [catDialog, setCatDialog] = useState<{ parentId: string | null } | null>(null);
+  const [catDialog, setCatDialog] = useState<{ parentId: string | null; editId?: string } | null>(null);
+  const [catCode, setCatCode] = useState('');
   const [catName, setCatName] = useState('');
   const [catError, setCatError] = useState<string | null>(null);
 
@@ -120,26 +121,46 @@ function Catalog() {
           cats.map((c) => (
             <div key={c.id} className="mt-1">
               <button type="button" onClick={() => pickCat(c.id)} className={`flex w-full justify-between rounded-xl px-3 py-2 text-left text-sm font-medium ${cat === c.id ? 'bg-brand-600 text-white' : 'hover:bg-slate-50'}`}>
-                <span>{c.name}</span>
+                <span>
+                  {c.name}
+                  {c.code && <span className="ml-1.5 font-mono text-[11px] opacity-60">{c.code}</span>}
+                </span>
                 <span className="opacity-70">{c.count}</span>
               </button>
               {(cat === c.id || c.children.some((ch) => ch.id === cat)) &&
                 c.children.map((ch) => (
                   <button key={ch.id} type="button" onClick={() => pickCat(ch.id)} className={`ml-3 flex w-[calc(100%-0.75rem)] justify-between rounded-lg px-3 py-1.5 text-left text-sm ${cat === ch.id ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'}`}>
-                    <span>{ch.name}</span>
+                    <span>
+                      {ch.name}
+                      {ch.code && <span className="ml-1.5 font-mono text-[11px] opacity-60">{ch.code}</span>}
+                    </span>
                     <span className="opacity-70">{ch.count}</span>
                   </button>
                 ))}
               {can('inventory.manage') && cat === c.id && (
-                <button type="button" onClick={() => (setCatDialog({ parentId: c.id }), setCatName(''), setCatError(null))} className="ml-3 mt-0.5 flex items-center gap-1 px-3 py-1 text-xs text-brand-600 hover:underline">
+                <button type="button" onClick={() => (setCatDialog({ parentId: c.id }), setCatName(''), setCatCode(''), setCatError(null))} className="ml-3 mt-0.5 flex items-center gap-1 px-3 py-1 text-xs text-brand-600 hover:underline">
                   <Plus className="h-3 w-3" /> Thêm nhóm con
                 </button>
               )}
+              {can('inventory.manage') &&
+                [c, ...c.children]
+                  .filter((x) => x.id === cat)
+                  .map((x) => (
+                    <button
+                      key={x.id}
+                      type="button"
+                      onClick={() => (setCatDialog({ parentId: null, editId: x.id }), setCatName(x.name), setCatCode(x.code ?? ''), setCatError(null))}
+                      className="ml-3 flex items-center gap-1 px-3 py-1 text-xs text-brand-600 hover:underline"
+                      data-testid="edit-category"
+                    >
+                      <Pencil className="h-3 w-3" /> Sửa tên / mã viết tắt
+                    </button>
+                  ))}
             </div>
           ))
         )}
         {can('inventory.manage') && (
-          <button type="button" onClick={() => (setCatDialog({ parentId: null }), setCatName(''), setCatError(null))} className="mt-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-brand-600 hover:bg-brand-50">
+          <button type="button" onClick={() => (setCatDialog({ parentId: null }), setCatName(''), setCatCode(''), setCatError(null))} className="mt-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-brand-600 hover:bg-brand-50">
             <FolderPlus className="h-4 w-4" /> Thêm nhóm
           </button>
         )}
@@ -370,7 +391,7 @@ function Catalog() {
       <Dialog
         open={catDialog !== null}
         onClose={() => setCatDialog(null)}
-        title={catDialog?.parentId ? `Thêm nhóm con của "${cats?.find((c) => c.id === catDialog.parentId)?.name}"` : 'Thêm nhóm sản phẩm'}
+        title={catDialog?.editId ? 'Sửa nhóm sản phẩm' : catDialog?.parentId ? `Thêm nhóm con của "${cats?.find((c) => c.id === catDialog.parentId)?.name}"` : 'Thêm nhóm sản phẩm'}
         footer={
           <>
             <Button variant="outline" onClick={() => setCatDialog(null)}>
@@ -380,7 +401,12 @@ function Catalog() {
               disabled={!catName.trim()}
               onClick={async () => {
                 try {
-                  await api('/product-categories', { body: { name: catName, parentId: catDialog?.parentId } });
+                  if (catDialog?.editId) {
+                    await api(`/product-categories/${catDialog.editId}`, { method: 'PATCH', body: { name: catName, code: catCode.trim() || null } });
+                  } else {
+                    const created = await api<{ id: string }>('/product-categories', { body: { name: catName, parentId: catDialog?.parentId } });
+                    if (catCode.trim()) await api(`/product-categories/${created.id}`, { method: 'PATCH', body: { code: catCode.trim() } });
+                  }
                   setCatDialog(null);
                   await loadCats();
                 } catch (e) {
@@ -394,7 +420,13 @@ function Catalog() {
         }
       >
         {catError && <p className="mb-2 text-sm text-rose-600">{catError}</p>}
-        <Input aria-label="Tên nhóm" value={catName} onChange={(e) => setCatName(e.target.value)} autoFocus />
+        <div className="space-y-3">
+          <Input aria-label="Tên nhóm" value={catName} onChange={(e) => setCatName(e.target.value)} autoFocus />
+          <div>
+            <Input aria-label="Mã viết tắt" value={catCode} onChange={(e) => setCatCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))} placeholder="Mã viết tắt (VD: DVL, PTBD, LX)" maxLength={20} />
+            <p className="mt-1 text-xs text-slate-500">Dùng ở cột Nhóm hàng khi xuất sổ nhập liệu. Để trống = dùng tên nhóm.</p>
+          </div>
+        </div>
       </Dialog>
     </div>
   );

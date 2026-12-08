@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { JournalService } from './journal';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { CurrentAuth, RequirePermissions } from '../common/auth.decorators';
@@ -77,7 +78,10 @@ const voidSchema = z.object({ reason: z.string().trim().min(3, 'Cần nhập lý
 
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly journalSvc: JournalService,
+  ) {}
 
   @RequirePermissions('ro.view')
   @Get()
@@ -89,6 +93,16 @@ export class OrdersController {
   @Get('staff-options')
   staff(@CurrentAuth() auth: RequestAuth, @Query('branchId', ParseUUIDPipe) branchId: string) {
     return this.orders.staffOptions(auth.access, branchId);
+  }
+
+  /** Sổ nhập liệu: dòng hàng đơn hoàn thành + thu tiền + phiếu thu / chi + tồn quỹ (xuất Excel) */
+  @RequirePermissions('ro.view')
+  @Get('journal')
+  journal(
+    @CurrentAuth() auth: RequestAuth,
+    @Query(new ZodPipe(z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), branchId: z.string().uuid().optional() }))) q: { from?: string; to?: string; branchId?: string },
+  ) {
+    return this.journalSvc.journal(auth.access, q);
   }
 
   /** Đọc file Excel dòng hàng để điền vào đơn (chưa ghi gì) */

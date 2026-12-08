@@ -4,8 +4,10 @@ import type { ItemKind } from './orders';
 export interface Category {
   id: string;
   name: string;
+  /** Mã viết tắt (VD DVL, PTBD) dùng trên sổ nhập liệu */
+  code?: string | null;
   count: number;
-  children: { id: string; name: string; count: number }[];
+  children: { id: string; name: string; code?: string | null; count: number }[];
 }
 
 export interface ProductRow {

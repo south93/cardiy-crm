@@ -59,6 +59,8 @@ function NewOrder() {
   const [note, setNote] = useState('');
   const [promisedAt, setPromisedAt] = useState('');
   const [technicianId, setTechnicianId] = useState('');
+  // CVDV / Sale phụ trách đơn: mặc định người đang tạo đơn
+  const [advisorId, setAdvisorId] = useState('');
   const [staff, setStaff] = useState<Staff[]>([]);
   const [rows, setRows] = useState<ItemDraft[]>([newItem('DICH_VU')]);
   const [discount, setDiscount] = useState('');
@@ -76,7 +78,13 @@ function NewOrder() {
   }, [currentBranch, branchId]);
   useEffect(() => {
     if (!branchId) return;
-    api<Staff[]>(`/orders/staff-options?branchId=${branchId}`).then(setStaff, () => setStaff([]));
+    api<Staff[]>(`/orders/staff-options?branchId=${branchId}`).then(
+      (list) => {
+        setStaff(list);
+        setAdvisorId((cur) => cur || (list.some((x) => x.id === me?.workspace.membershipId) ? me!.workspace.membershipId : ''));
+      },
+      () => setStaff([]),
+    );
   }, [branchId]);
 
   const pick = async (customerId: string, vId: string | null) => {
@@ -125,6 +133,7 @@ function NewOrder() {
           note: note || null,
           promisedAt: promisedAt ? new Date(promisedAt).toISOString() : null,
           technicianId: technicianId || null,
+          ...(advisorId ? { advisorId } : {}),
           orderDiscount: parseMoney(discount),
           items: draftsToPayload(rows),
           adjustments: adjustmentsPayload(adjustments),
@@ -239,6 +248,20 @@ function NewOrder() {
                 )}
               </Field>
             )}
+            <Field label="CVDV / Sale">
+              {(id) => (
+                <Select id={id} value={advisorId} onChange={(e) => setAdvisorId(e.target.value)} data-testid="advisor-select">
+                  <option value="">— Người tạo đơn —</option>
+                  {staff
+                    .filter((s) => s.roles.some((r) => ['BH', 'QL', 'CG'].includes(r)))
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
             <Field label="Kỹ thuật viên">
               {(id) => (
                 <Select id={id} value={technicianId} onChange={(e) => setTechnicianId(e.target.value)}>
@@ -295,6 +318,7 @@ function NewOrder() {
               onDiscountChange={setDiscount}
               make={vehicle?.make}
               branchId={branchId || undefined}
+              techs={staff.filter((s) => s.roles.includes('KTV')).map((s) => ({ id: s.id, name: s.name }))}
               adjustments={adjustments}
               onAdjustmentsChange={setAdjustments}
             >

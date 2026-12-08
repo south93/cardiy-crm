@@ -109,8 +109,12 @@ export class InventoryController {
 
   @RequirePermissions('inventory.manage')
   @Patch('product-categories/:id')
-  renameCategory(@CurrentAuth() auth: RequestAuth, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ name: z.string().trim().min(1).max(80) }))) dto: { name: string }) {
-    return this.inv.renameCategory(auth.access, id, dto.name);
+  renameCategory(
+    @CurrentAuth() auth: RequestAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(z.object({ name: z.string().trim().min(1).max(80).optional(), code: z.string().trim().max(20).regex(/^[A-Za-z0-9_-]*$/, 'Mã viết tắt chỉ gồm chữ, số, - và _').nullable().optional() }))) dto: { name?: string; code?: string | null },
+  ) {
+    return this.inv.renameCategory(auth.access, id, dto);
   }
 
   // Chuẩn hoá tên / xoá hàng loạt (khai báo trước products/:id)
