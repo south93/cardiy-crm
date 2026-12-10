@@ -200,3 +200,10 @@ test('HTML cộng đồng: lọc XSS, giữ định dạng WYSIWYG và làm mớ
   assert.ok(stripHtmlToText(injected).includes('Tiêu đề chính'));
 });
 
+
+test('hạn bảo dưỡng tiếp theo theo loại dầu', async () => {
+  const { nextOilChange, OIL_TYPES } = await import('./vehicle');
+  const oil = OIL_TYPES[0];
+  assert.deepEqual(nextOilChange({ date: '2026-11-30', km: 45000 }, oil), { dueKm: 50000, dueDate: '2027-02-28' });
+  assert.deepEqual(nextOilChange({ date: null, km: null }, oil), { dueKm: null, dueDate: null });
+});

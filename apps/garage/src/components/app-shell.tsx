@@ -1,7 +1,7 @@
 'use client';
 
 import { cn, Spinner } from '@cardiy/ui';
-import { Bell, ChevronsUpDown, KeyRound, LogOut, MapPin, Menu, PanelLeftClose, Repeat, ShieldCheck } from 'lucide-react';
+import { Bell, ChevronsUpDown, ClipboardCheck, KeyRound, LogOut, MapPin, Menu, PanelLeftClose, Plus, Repeat, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -165,6 +165,23 @@ export function AppShell({ children }: { children: ReactNode }) {
           </h1>
           <div className="flex-1" />
           <QuickSearch />
+          {me.workspace.tenantType === 'GARAGE' && me.permissions.includes('ro.manage') && (
+            <>
+              <Link
+                href="/tiep-nhan"
+                className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-yellow-400 px-3 text-sm font-semibold text-slate-900 shadow-xs hover:bg-yellow-300 sm:px-4"
+                aria-label="Tiếp nhận xe"
+                data-testid="top-intake"
+              >
+                <ClipboardCheck className="h-4 w-4" />
+                <span className="hidden sm:inline">Tiếp nhận xe</span>
+              </Link>
+              <Link href="/ban-hang" className="hidden h-10 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-4 text-sm font-medium text-slate-700 hover:bg-white md:flex" data-testid="top-new-order">
+                <Plus className="h-4 w-4" />
+                Tạo đơn
+              </Link>
+            </>
+          )}
           <button type="button" className="hidden h-10 w-10 place-items-center rounded-full bg-white/80 sm:grid" aria-label="Thông báo">
             <Bell className="h-[18px] w-[18px] text-slate-600" />
           </button>

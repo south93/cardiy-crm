@@ -53,3 +53,46 @@ export function normalizeVin(input: string): string | null {
   const s = input.toUpperCase().replace(/[^A-Z0-9]/g, '');
   return /^[A-HJ-NPR-Z0-9]{17}$/.test(s) ? s : null;
 }
+
+/** Hãng xe hay gặp ở garage (màn Tiếp nhận xe); "Khác" để gõ tay */
+export const VEHICLE_MAKES = [
+  'Toyota', 'Hyundai', 'Kia', 'Mazda', 'Ford', 'Honda', 'Mitsubishi', 'VinFast', 'Suzuki', 'Nissan', 'Chevrolet', 'Isuzu', 'Hino', 'Thaco',
+  'Mercedes-Benz', 'BMW', 'Lexus', 'Audi', 'Volkswagen', 'Peugeot', 'Subaru', 'MG', 'BYD', 'Daewoo', 'Dongfeng', 'Howo', 'Fuso', 'Veam',
+] as const;
+
+/** Màu xe (chấm màu trên màn Tiếp nhận xe) */
+export const VEHICLE_COLORS: { name: string; hex: string | null }[] = [
+  { name: 'Trắng', hex: '#ffffff' },
+  { name: 'Đen', hex: '#111827' },
+  { name: 'Bạc', hex: '#cbd5e1' },
+  { name: 'Xám', hex: '#6b7280' },
+  { name: 'Đỏ', hex: '#dc2626' },
+  { name: 'Xanh', hex: '#2563eb' },
+  { name: 'Nâu', hex: '#78350f' },
+  { name: 'Cam', hex: '#f97316' },
+  { name: 'Vàng', hex: '#facc15' },
+  { name: 'Khác', hex: null },
+];
+
+/** Loại dầu nhớt và chu kỳ thay (mốc nào đến trước) để tính hạn bảo dưỡng tiếp theo */
+export const OIL_TYPES = [
+  { code: 'KHOANG', label: 'Dầu khoáng, bán tổng hợp', intervalKm: 5000, intervalMonths: 3 },
+  { code: 'TONG_HOP', label: 'Dầu tổng hợp', intervalKm: 7500, intervalMonths: 6 },
+  { code: 'TONG_HOP_CAO_CAP', label: 'Tổng hợp toàn phần cao cấp', intervalKm: 10000, intervalMonths: 6 },
+  { code: 'DIESEL', label: 'Xe tải / máy dầu (diesel)', intervalKm: 5000, intervalMonths: 3 },
+] as const;
+export type OilTypeCode = (typeof OIL_TYPES)[number]['code'];
+
+/** Hạn bảo dưỡng tiếp theo: cộng chu kỳ km và tháng vào lần bảo dưỡng gần nhất */
+export function nextOilChange(last: { date?: string | null; km?: number | null }, oil: { intervalKm: number; intervalMonths: number }) {
+  let dueDate: string | null = null;
+  if (last.date && /^\d{4}-\d{2}-\d{2}$/.test(last.date)) {
+    const [y, m, d] = last.date.split('-').map(Number) as [number, number, number];
+    const t = new Date(Date.UTC(y, m - 1 + oil.intervalMonths, 1));
+    // Giữ ngày trong tháng, ngày 31 sang tháng ít ngày hơn thì lấy ngày cuối tháng
+    const lastDay = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+    t.setUTCDate(Math.min(d, lastDay));
+    dueDate = t.toISOString().slice(0, 10);
+  }
+  return { dueKm: last.km != null ? last.km + oil.intervalKm : null, dueDate };
+}
