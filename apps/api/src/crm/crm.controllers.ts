@@ -58,6 +58,26 @@ const customerFields = {
   branchId: z.string().uuid().optional().nullable(),
   note: z.string().max(2000).optional().nullable(),
   marketingConsent: z.boolean().optional(),
+  facebook: opt(z.string().max(300)),
+  /** Thông tin xuất hoá đơn; MST nằm ở taxCode */
+  invoice: z
+    .object({
+      kind: z.enum(['CA_NHAN', 'DOANH_NGHIEP']),
+      name: opt(z.string().max(250)),
+      address: opt(z.string().max(400)),
+      province: opt(z.string().max(80)),
+      ward: opt(z.string().max(120)),
+      buyerName: opt(z.string().max(150)),
+      budgetCode: opt(z.string().max(20)),
+      idNumber: opt(z.string().max(20)),
+      passportNo: opt(z.string().max(20)),
+      email: z.string().trim().email('Email nhận hoá đơn không hợp lệ').optional().nullable().or(z.literal('').transform(() => null)),
+      phone: opt(z.string().max(20)),
+      bankCode: opt(z.string().max(20)),
+      bankAccount: opt(z.string().max(30)),
+    })
+    .optional()
+    .nullable(),
 };
 const customerCreate = z.object({ ...customerFields, vehicle: vehicleCreate.omit({ customerId: true }).optional().nullable() });
 const customerUpdate = z.object(customerFields).partial();
@@ -76,6 +96,13 @@ export class CustomersController {
   @Get()
   list(@CurrentAuth() auth: RequestAuth, @Query(new ZodPipe(listQuery.extend({ tier: z.enum(TIERS).optional(), source: z.enum(SOURCES).optional() }))) q: z.infer<typeof listQuery> & { tier?: (typeof TIERS)[number]; source?: (typeof SOURCES)[number] }) {
     return this.customers.list(auth.access, q);
+  }
+
+  /** Tra cứu MST: tên + địa chỉ doanh nghiệp để điền thông tin xuất hoá đơn */
+  @RequirePermissions('customer.view')
+  @Get('tax-lookup')
+  taxLookup(@Query('mst') mst = '') {
+    return this.customers.taxLookup(String(mst).slice(0, 20));
   }
 
   @RequirePermissions('customer.view')

@@ -65,6 +65,7 @@ services:
       AI_MAX_TOKENS: ${AI_MAX_TOKENS:-600}
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-2000}
       AI_ALLOW_PRIVATE_URL: ${AI_ALLOW_PRIVATE_URL:-false}
+      TAX_LOOKUP_URL: ${TAX_LOOKUP_URL:-https://api.vietqr.io/v2/business/{mst}}
       SEED_DEMO: ${SEED_DEMO:-false}
     volumes:
       - files:/app/storage

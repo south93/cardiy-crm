@@ -1,12 +1,13 @@
 'use client';
 
+import { VN_BANKS } from '@cardiy/shared';
 import { Alert, Badge, Button, Card, CardTitle, Dialog, Spinner, Tabs } from '@cardiy/ui';
 import { CustomerAppCard } from '@/components/customer-app-card';
 import { CalendarClock, Car, ChevronLeft, MessageCircle, Pencil, Phone, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { CustomerForm, VehicleFields, customerPayload, emptyVehicle, vehiclePayload, type CustomerFormValue } from '@/components/crm-forms';
+import { CustomerForm, VehicleFields, customerPayload, emptyVehicle, invoiceToDraft, vehiclePayload, type CustomerFormValue } from '@/components/crm-forms';
 import { CareHistory } from '@/components/care-history';
 import { CustomerStatement } from '@/components/customer-statement';
 import { OrderHistory } from '@/components/order-history';
@@ -45,6 +46,8 @@ interface Customer {
   source: Source;
   note: string | null;
   marketingConsent: boolean;
+  facebook: string | null;
+  invoice: (Record<string, string | null> & { kind: 'CA_NHAN' | 'DOANH_NGHIEP' }) | null;
   openingDebt: number;
   orderDebt: number;
   debt: number;
@@ -61,6 +64,7 @@ function toForm(c: Customer): CustomerFormValue {
   return {
     type: c.type, name: c.name, phone: c.phone ?? '', phone2: c.phone2 ?? '', email: c.email ?? '', address: c.address ?? '', taxCode: c.taxCode ?? '',
     representative: c.representative ?? '', birthday: c.birthday?.slice(0, 10) ?? '', tier: c.tier, source: c.source, branchId: c.branch?.id ?? '', note: c.note ?? '', marketingConsent: c.marketingConsent,
+    facebook: c.facebook ?? '', invoice: invoiceToDraft(c.invoice), hadInvoice: !!c.invoice,
   };
 }
 
@@ -220,15 +224,36 @@ function CustomerProfile() {
               <Info label="Mã khách">{c.code}</Info>
               <Info label="Số điện thoại">{[c.phone, c.phone2].filter(Boolean).join(' · ')}</Info>
               <Info label="Email">{c.email}</Info>
+              <Info label="Facebook">
+                {c.facebook &&
+                  (/^https?:\/\//i.test(c.facebook) || /facebook\.com|fb\.com/i.test(c.facebook) ? (
+                    <a href={/^https?:\/\//i.test(c.facebook) ? c.facebook : `https://${c.facebook}`} target="_blank" rel="noreferrer noopener" className="text-brand-600 hover:underline">
+                      {c.facebook}
+                    </a>
+                  ) : (
+                    c.facebook
+                  ))}
+              </Info>
               <Info label="Địa chỉ">{c.address}</Info>
               <Info label="Ngày sinh">{c.birthday ? fmtDate(c.birthday) : null}</Info>
-              {c.type === 'COMPANY' && <Info label="Mã số thuế">{c.taxCode}</Info>}
+              <Info label="Mã số thuế">{c.taxCode}</Info>
               {c.type === 'COMPANY' && <Info label="Người đại diện">{c.representative}</Info>}
               <Info label="Nguồn khách">{sourceLabel(c.source)}</Info>
               <Info label="Chi nhánh">{c.branch?.name}</Info>
               <Info label="Nhận tin chăm sóc">{c.marketingConsent ? 'Đã đồng ý' : 'Chưa đồng ý'}</Info>
               <Info label={c.openingDebt < 0 ? 'Trả trước ban đầu' : 'Công nợ ban đầu'}>{c.openingDebt ? fmtMoney(Math.abs(c.openingDebt)) : null}</Info>
               <Info label="Ghi chú">{c.note}</Info>
+              {c.invoice && (
+                <div className="mt-3 rounded-xl bg-slate-50 p-3" data-testid="invoice-info">
+                  <div className="mb-1 text-sm font-semibold">Thông tin xuất hoá đơn · {c.invoice.kind === 'DOANH_NGHIEP' ? 'Doanh nghiệp' : 'Cá nhân / Hộ kinh doanh'}</div>
+                  <Info label={c.invoice.kind === 'DOANH_NGHIEP' ? 'Tên công ty' : 'Tên đơn vị'}>{c.invoice.name}</Info>
+                  <Info label="Địa chỉ">{[c.invoice.address, c.invoice.ward, c.invoice.province].filter(Boolean).join(', ')}</Info>
+                  <Info label="Tên người mua">{c.invoice.buyerName}</Info>
+                  {c.invoice.kind === 'DOANH_NGHIEP' ? <Info label="Mã ĐVQHNS">{c.invoice.budgetCode}</Info> : <Info label="CCCD / Hộ chiếu">{[c.invoice.idNumber, c.invoice.passportNo].filter(Boolean).join(' · ')}</Info>}
+                  <Info label="Email / SĐT nhận HĐ">{[c.invoice.email, c.invoice.phone].filter(Boolean).join(' · ')}</Info>
+                  <Info label="Ngân hàng">{[VN_BANKS.find((b) => b.code === c.invoice!.bankCode)?.name, c.invoice.bankAccount].filter(Boolean).join(' · ')}</Info>
+                </div>
+              )}
             </Card>
           )}
           {tab === 'lich-su' && <OrderHistory customerId={c.id} />}

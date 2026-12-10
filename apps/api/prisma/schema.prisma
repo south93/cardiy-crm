@@ -3077,3 +3077,31 @@ model ProductCategoryCode {
   @@unique([tenantId, code])
   @@map("product_category_codes")
 }
+
+/// Thông tin thêm của khách: Facebook và thông tin xuất hoá đơn (MST dùng cột tax_code của customers)
+model CustomerProfile {
+  customerId     String   @id @map("customer_id") @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  facebook       String?
+  /// CA_NHAN (cá nhân / hộ kinh doanh) | DOANH_NGHIEP
+  invoiceKind    String?  @map("invoice_kind")
+  /// Tên công ty / tên đơn vị trên hoá đơn
+  invoiceName    String?  @map("invoice_name")
+  invoiceAddress String?  @map("invoice_address")
+  province       String?
+  ward           String?
+  buyerName      String?  @map("buyer_name")
+  /// Mã đơn vị có quan hệ với ngân sách (ĐVQHNS)
+  budgetCode     String?  @map("budget_code")
+  /// Số CCCD / CMND (cá nhân)
+  idNumber       String?  @map("id_number")
+  passportNo     String?  @map("passport_no")
+  invoiceEmail   String?  @map("invoice_email")
+  invoicePhone   String?  @map("invoice_phone")
+  bankCode       String?  @map("bank_code")
+  bankAccount    String?  @map("bank_account")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("customer_profiles")
+}
