@@ -85,7 +85,7 @@ function NewOrder() {
       },
       () => setStaff([]),
     );
-  }, [branchId]);
+  }, [branchId, me]);
 
   const pick = async (customerId: string, vId: string | null) => {
     setError(null);

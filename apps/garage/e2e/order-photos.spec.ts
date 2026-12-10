@@ -17,9 +17,9 @@ test.describe('Hiện trạng tiếp nhận & Hình ảnh 2 đầu lệnh sửa 
     const plate = randomPlate();
     const custPhone = randomPhone();
 
-    // 1. Cố vấn dịch vụ (BH) vào Tiếp nhận & Bán hàng -> ghi nhận hiện trạng + tải ảnh tiếp nhận
+    // 1. Cố vấn dịch vụ (BH) vào Bán hàng & Tạo đơn -> ghi nhận hiện trạng + tải ảnh tiếp nhận
     await loginUI(page, PHONES.sales);
-    await page.getByTestId('sidebar').getByRole('link', { name: 'Tiếp nhận & Bán hàng' }).click();
+    await page.getByTestId('sidebar').getByRole('link', { name: 'Bán hàng & Tạo đơn' }).click();
 
     await page.getByRole('button', { name: 'Khách mới' }).click();
     const form = page.locator('#customer-form');
