@@ -1,8 +1,10 @@
 'use client';
 
+import { INVOICE_KINDS, VN_BANKS, VN_PROVINCES, type InvoiceKind } from '@cardiy/shared';
 import { Alert, Button, Checkbox, Field, Input, Select, Spinner } from '@cardiy/ui';
+import { ChevronDown } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { SOURCES, TIERS, type Source, type Tier } from '@/lib/crm';
 import { BADGE_TYPES } from '@/lib/fleet';
@@ -22,6 +24,36 @@ export interface CustomerFormValue {
   branchId: string;
   note: string;
   marketingConsent: boolean;
+  facebook: string;
+  invoice: InvoiceDraft;
+  /** Khách đã có thông tin xuất hoá đơn (xoá hết các ô → gửi null để xoá) */
+  hadInvoice: boolean;
+}
+
+export interface InvoiceDraft {
+  kind: InvoiceKind;
+  name: string;
+  address: string;
+  province: string;
+  ward: string;
+  buyerName: string;
+  budgetCode: string;
+  idNumber: string;
+  passportNo: string;
+  email: string;
+  phone: string;
+  bankCode: string;
+  bankAccount: string;
+}
+
+export const emptyInvoice = (kind: InvoiceKind = 'CA_NHAN'): InvoiceDraft => ({ kind, name: '', address: '', province: '', ward: '', buyerName: '', budgetCode: '', idNumber: '', passportNo: '', email: '', phone: '', bankCode: '', bankAccount: '' });
+
+/** Thông tin hoá đơn từ API → form */
+export function invoiceToDraft(inv: Partial<Record<keyof InvoiceDraft, string | null>> | null | undefined): InvoiceDraft {
+  const d = emptyInvoice((inv?.kind as InvoiceKind) ?? 'CA_NHAN');
+  if (!inv) return d;
+  for (const k of Object.keys(d) as (keyof InvoiceDraft)[]) if (k !== 'kind') (d[k] as string) = inv[k] ?? '';
+  return d;
 }
 
 export interface VehicleFormValue {
@@ -70,6 +102,7 @@ export const emptyVehicle = (): VehicleFormValue => ({
 
 export const emptyCustomer = (): CustomerFormValue => ({
   type: 'PERSON', name: '', phone: '', phone2: '', email: '', address: '', taxCode: '', representative: '', birthday: '', tier: 'THUONG', source: 'VANG_LAI', branchId: '', note: '', marketingConsent: false,
+  facebook: '', invoice: emptyInvoice(), hadInvoice: false,
 });
 
 /** Chuyển giá trị form xe sang dữ liệu gửi API (bỏ ô trống). */
@@ -116,7 +149,142 @@ export function customerPayload(c: CustomerFormValue) {
     branchId: c.branchId || null,
     note: t(c.note),
     marketingConsent: c.marketingConsent,
+    facebook: t(c.facebook),
+    ...invoicePayload(c),
   };
+}
+
+/** Thông tin hoá đơn gửi API: có ô nào thì gửi; đã có mà xoá hết thì gửi null; chưa từng có thì bỏ qua */
+function invoicePayload(c: CustomerFormValue) {
+  const i = c.invoice;
+  const t = (s: string) => (s.trim() ? s.trim() : null);
+  const filled = (Object.keys(i) as (keyof InvoiceDraft)[]).some((k) => k !== 'kind' && i[k].trim());
+  if (!filled && i.kind === 'CA_NHAN') return c.hadInvoice ? { invoice: null } : {};
+  return {
+    invoice: {
+      kind: i.kind,
+      name: t(i.name),
+      address: t(i.address),
+      province: t(i.province),
+      ward: t(i.ward),
+      buyerName: t(i.buyerName),
+      budgetCode: i.kind === 'DOANH_NGHIEP' ? t(i.budgetCode) : null,
+      idNumber: i.kind === 'CA_NHAN' ? t(i.idNumber) : null,
+      passportNo: i.kind === 'CA_NHAN' ? t(i.passportNo) : null,
+      email: t(i.email),
+      phone: t(i.phone),
+      bankCode: i.bankCode || null,
+      bankAccount: t(i.bankAccount),
+    },
+  };
+}
+
+/** Khung "Thông tin xuất hoá đơn": cá nhân / hộ kinh doanh hoặc doanh nghiệp, tra cứu MST điền tên + địa chỉ */
+export function InvoiceFields({ value, taxCode, onChange, onTaxCode }: { value: InvoiceDraft; taxCode: string; onChange: (v: InvoiceDraft) => void; onTaxCode: (v: string) => void }) {
+  const [open, setOpen] = useState(() => Object.entries(value).some(([k, v]) => k !== 'kind' && String(v).trim()) || !!taxCode || value.kind === 'DOANH_NGHIEP');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const set = (k: keyof InvoiceDraft) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  const dn = value.kind === 'DOANH_NGHIEP';
+
+  async function lookup() {
+    if (!taxCode.trim()) return setMsg({ ok: false, text: 'Nhập mã số thuế trước' });
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api<{ taxCode: string; name: string; address: string | null }>(`/customers/tax-lookup?mst=${encodeURIComponent(taxCode)}`);
+      onTaxCode(r.taxCode);
+      onChange({ ...value, name: r.name, address: r.address ?? value.address });
+      setMsg({ ok: true, text: `Đã điền theo MST: ${r.name}` });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Không tra cứu được' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const taxField = (
+    <Field label="Mã số thuế">
+      {(id) => (
+        <div className="relative">
+          <Input id={id} name="taxCode" value={taxCode} onChange={(e) => onTaxCode(e.target.value)} placeholder={dn ? 'Bắt buộc' : 'Nhập mã số thuế'} className="pr-28" />
+          <button type="button" onClick={lookup} disabled={busy} className="absolute right-1.5 top-1.5 rounded-lg bg-brand-500 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-600 disabled:opacity-60" data-testid="tax-lookup">
+            {busy ? 'Đang tra…' : 'Tra cứu MST'}
+          </button>
+        </div>
+      )}
+    </Field>
+  );
+
+  return (
+    <div className="rounded-2xl border border-slate-200" data-testid="invoice-fields">
+      <button type="button" className="flex w-full items-center justify-between px-4 py-3 text-left font-semibold" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        Thông tin xuất hoá đơn
+        <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-slate-100 p-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+            <span className="text-slate-600">Loại khách hàng</span>
+            {INVOICE_KINDS.map((k) => (
+              <label key={k.value} className="flex cursor-pointer items-center gap-2">
+                <input type="radio" name="invoiceKind" className="h-4 w-4 accent-brand-600" checked={value.kind === k.value} onChange={() => onChange({ ...value, kind: k.value })} />
+                {k.label}
+              </label>
+            ))}
+          </div>
+          {msg && <Alert tone={msg.ok ? 'mint' : 'rose'}>{msg.text}</Alert>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {taxField}
+            <Field label={dn ? 'Tên công ty' : 'Tên đơn vị'}>{(id) => <Input id={id} name="invoiceName" value={value.name} onChange={set('name')} placeholder={dn ? 'Nhập tên công ty' : 'Nhập tên đơn vị'} />}</Field>
+            {!dn && (
+              <>
+                <Field label="Số CCCD/CMND">{(id) => <Input id={id} name="idNumber" inputMode="numeric" value={value.idNumber} onChange={set('idNumber')} placeholder="Nhập số CCCD/CMND" />}</Field>
+                <Field label="Tên người mua">{(id) => <Input id={id} name="buyerName" value={value.buyerName} onChange={set('buyerName')} placeholder="Nhập tên người mua" />}</Field>
+              </>
+            )}
+            <Field label="Địa chỉ" className="sm:col-span-2">{(id) => <Input id={id} name="invoiceAddress" value={value.address} onChange={set('address')} placeholder={dn ? 'Bắt buộc' : 'Nhập địa chỉ'} />}</Field>
+            <Field label="Tỉnh/Thành phố">
+              {(id) => (
+                <>
+                  <Input id={id} name="province" list="vn-provinces" value={value.province} onChange={set('province')} placeholder="Tìm Tỉnh/Thành phố" autoComplete="off" />
+                  <datalist id="vn-provinces">
+                    {VN_PROVINCES.map((p) => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
+                </>
+              )}
+            </Field>
+            <Field label="Phường/Xã">{(id) => <Input id={id} name="ward" value={value.ward} onChange={set('ward')} placeholder="Nhập Phường/Xã" />}</Field>
+            {dn && (
+              <>
+                <Field label="Tên người mua">{(id) => <Input id={id} name="buyerName" value={value.buyerName} onChange={set('buyerName')} placeholder="Nhập tên người mua" />}</Field>
+                <Field label="Mã ĐVQHNS" hint="Mã đơn vị có quan hệ với ngân sách (đơn vị nhà nước)">{(id) => <Input id={id} name="budgetCode" value={value.budgetCode} onChange={set('budgetCode')} placeholder="Nhập mã đơn vị" />}</Field>
+              </>
+            )}
+            <Field label="Email">{(id) => <Input id={id} name="invoiceEmail" type="email" value={value.email} onChange={set('email')} placeholder="email@gmail.com" />}</Field>
+            {!dn && <Field label="Số hộ chiếu">{(id) => <Input id={id} name="passportNo" value={value.passportNo} onChange={set('passportNo')} placeholder="Nhập số hộ chiếu" />}</Field>}
+            {dn && <Field label="Số điện thoại">{(id) => <Input id={id} name="invoicePhone" inputMode="tel" value={value.phone} onChange={set('phone')} placeholder="Nhập số điện thoại" />}</Field>}
+            <Field label="Ngân hàng">
+              {(id) => (
+                <Select id={id} name="bankCode" value={value.bankCode} onChange={set('bankCode')}>
+                  <option value="">Chọn ngân hàng</option>
+                  {VN_BANKS.map((b) => (
+                    <option key={b.code} value={b.code}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {!dn && <Field label="Số điện thoại">{(id) => <Input id={id} name="invoicePhone" inputMode="tel" value={value.phone} onChange={set('phone')} placeholder="Nhập số điện thoại" />}</Field>}
+            <Field label="Số tài khoản ngân hàng">{(id) => <Input id={id} name="bankAccount" inputMode="numeric" value={value.bankAccount} onChange={set('bankAccount')} placeholder="Nhập số tài khoản ngân hàng" />}</Field>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function VehicleFields({ value, onChange, showKm = true }: { value: VehicleFormValue; onChange: (v: VehicleFormValue) => void; showKm?: boolean }) {
@@ -240,13 +408,13 @@ export function CustomerForm({
         </Field>
         <Field label="Số điện thoại" hint="Bỏ trống nếu khách không để lại số">{(id) => <Input id={id} name="phone" inputMode="tel" value={c.phone} onChange={set('phone')} />}</Field>
         <Field label="SĐT phụ">{(id) => <Input id={id} name="phone2" inputMode="tel" value={c.phone2} onChange={set('phone2')} />}</Field>
-        <Field label="Email">{(id) => <Input id={id} name="email" type="email" value={c.email} onChange={set('email')} />}</Field>
-        <Field label="Địa chỉ" className="sm:col-span-2">{(id) => <Input id={id} name="address" value={c.address} onChange={set('address')} />}</Field>
+        <Field label="Email">{(id) => <Input id={id} name="email" type="email" value={c.email} onChange={set('email')} placeholder="email@gmail.com" />}</Field>
+        <Field label="Facebook" className="sm:col-span-2">{(id) => <Input id={id} name="facebook" value={c.facebook} onChange={set('facebook')} placeholder="Link hoặc tên Facebook / Zalo của khách" />}</Field>
+        <Field label="Địa chỉ" className="sm:col-span-3">{(id) => <Input id={id} name="address" value={c.address} onChange={set('address')} placeholder="Số nhà, đường, phường/xã, tỉnh/thành" />}</Field>
         <Field label="Ngày sinh">{(id) => <Input id={id} name="birthday" type="date" value={c.birthday} onChange={set('birthday')} />}</Field>
         {c.type === 'COMPANY' && (
           <>
-            <Field label="Mã số thuế">{(id) => <Input id={id} name="taxCode" value={c.taxCode} onChange={set('taxCode')} />}</Field>
-            <Field label="Người đại diện" className="sm:col-span-2">{(id) => <Input id={id} name="representative" value={c.representative} onChange={set('representative')} />}</Field>
+            <Field label="Người đại diện" className="sm:col-span-3">{(id) => <Input id={id} name="representative" value={c.representative} onChange={set('representative')} />}</Field>
           </>
         )}
         <Field label="Hạng">
@@ -273,6 +441,7 @@ export function CustomerForm({
         </Field>
         <Field label="Ghi chú" className="sm:col-span-3">{(id) => <Input id={id} name="note" value={c.note} onChange={set('note')} />}</Field>
       </div>
+      <InvoiceFields value={c.invoice} taxCode={c.taxCode} onChange={(invoice) => setC((x) => ({ ...x, invoice }))} onTaxCode={(taxCode) => setC((x) => ({ ...x, taxCode }))} />
       <Checkbox
         checked={c.marketingConsent}
         onChange={(e) => setC({ ...c, marketingConsent: e.target.checked })}

@@ -62,6 +62,8 @@ export const envSchema = z
     AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(2000),
     /** Hỏi AI: cho phép Base URL trỏ vào mạng nội bộ / localhost (VD Ollama cùng máy). Mặc định chặn để tránh dò mạng nội bộ */
     AI_ALLOW_PRIVATE_URL: bool.default(false),
+    /** Tra cứu mã số thuế (tên, địa chỉ doanh nghiệp) khi nhập thông tin xuất hoá đơn; {mst} được thay bằng MST */
+    TAX_LOOKUP_URL: z.string().default('https://api.vietqr.io/v2/business/{mst}'),
   })
   .superRefine((env, ctx) => {
     if (env.FILE_STORAGE === 's3') {

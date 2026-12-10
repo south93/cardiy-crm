@@ -26,7 +26,8 @@ export default defineConfig({
       command: 'pnpm --filter @cardiy/api start',
       url: `http://localhost:${API_PORT}/api/health`,
       // Test Hỏi AI dùng máy chủ AI giả chạy trên 127.0.0.1
-      env: { AI_ALLOW_PRIVATE_URL: 'true' },
+      // Tra cứu MST trỏ vào máy chủ giả do test customer-invoice mở ở cổng 4591
+      env: { AI_ALLOW_PRIVATE_URL: 'true', TAX_LOOKUP_URL: 'http://127.0.0.1:4591/business/{mst}' },
       reuseExistingServer: !process.env.CI,
       cwd: '../..',
       timeout: 60_000,

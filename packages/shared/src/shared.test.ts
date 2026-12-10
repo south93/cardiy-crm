@@ -207,3 +207,15 @@ test('hạn bảo dưỡng tiếp theo theo loại dầu', async () => {
   assert.deepEqual(nextOilChange({ date: '2026-11-30', km: 45000 }, oil), { dueKm: 50000, dueDate: '2027-02-28' });
   assert.deepEqual(nextOilChange({ date: null, km: null }, oil), { dueKm: null, dueDate: null });
 });
+
+test('hoá đơn: 34 tỉnh thành, MST, CCCD', async () => {
+  const { VN_PROVINCES, normalizeTaxCode, isCitizenId } = await import('./invoice');
+  assert.equal(VN_PROVINCES.length, 34);
+  assert.equal(new Set(VN_PROVINCES).size, 34);
+  assert.equal(normalizeTaxCode('0100109106'), '0100109106');
+  assert.equal(normalizeTaxCode('0100109106001'), '0100109106-001');
+  assert.equal(normalizeTaxCode('0100109106-001'), '0100109106-001');
+  assert.equal(normalizeTaxCode('12345'), null);
+  assert.ok(isCitizenId('001099012345'));
+  assert.ok(!isCitizenId('12345'));
+});
