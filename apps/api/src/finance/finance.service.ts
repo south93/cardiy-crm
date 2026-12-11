@@ -483,7 +483,7 @@ export class FinanceService {
     ]);
     const bcode = new Map(bmap.map((b) => [b.id, b.code]));
 
-    type Row = { kind: 'HANG' | 'DIEU_CHINH' | 'THANH_TOAN' | 'THU_NO'; at: Date; code: string; orderId: string | null; branch: string; plate: string | null; description: string; qty: number | null; unitPrice: number | null; amount: number; balance: number };
+    type Row = { kind: 'HANG' | 'DIEU_CHINH' | 'THANH_TOAN' | 'THU_NO'; at: Date; code: string; orderId: string | null; branch: string; plate: string | null; description: string; qty: number | null; unitPrice: number | null; amount: number; paid: number; balance: number };
     const events: Omit<Row, 'balance'>[] = [];
     for (const o of orders) {
       const at = o.deliveredAt ?? o.completedAt ?? o.receivedAt;
@@ -492,21 +492,21 @@ export class FinanceService {
       for (const it of o.items) {
         const amount = num(it.amount);
         sum += amount;
-        events.push({ ...base, kind: 'HANG', description: it.name, qty: Number(it.quantity), unitPrice: num(it.unitPrice), amount });
+        events.push({ ...base, kind: 'HANG', description: it.name, qty: Number(it.quantity), unitPrice: num(it.unitPrice), amount, paid: 0 });
       }
       for (const adj of o.adjustments) {
         sum += num(adj.amount);
-        events.push({ ...base, kind: 'DIEU_CHINH', description: adj.label, qty: null, unitPrice: null, amount: num(adj.amount) });
+        events.push({ ...base, kind: 'DIEU_CHINH', description: adj.label, qty: null, unitPrice: null, amount: num(adj.amount), paid: 0 });
       }
       // Giảm giá cả đơn, VAT, làm tròn…: phần chênh để tổng dòng khớp tổng đơn
       const rest = num(o.total) - sum;
-      if (rest !== 0) events.push({ ...base, kind: 'DIEU_CHINH', description: rest < 0 ? 'Giảm giá đơn' : 'VAT / phụ thu đơn', qty: null, unitPrice: null, amount: rest });
+      if (rest !== 0) events.push({ ...base, kind: 'DIEU_CHINH', description: rest < 0 ? 'Giảm giá đơn' : 'VAT / phụ thu đơn', qty: null, unitPrice: null, amount: rest, paid: 0 });
       for (const p of o.payments) {
-        events.push({ ...base, at: p.paidAt, kind: 'THANH_TOAN', description: `Thanh toán đơn ${o.code} (${methodLabelVi(p.method)})${p.note ? ` · ${p.note}` : ''}`, qty: null, unitPrice: null, amount: -num(p.amount) });
+        events.push({ ...base, at: p.paidAt, kind: 'THANH_TOAN', description: `Thanh toán đơn ${o.code} (${methodLabelVi(p.method)})${p.note ? ` · ${p.note}` : ''}`, qty: null, unitPrice: null, amount: 0, paid: num(p.amount) });
       }
     }
     for (const e of collections) {
-      events.push({ kind: 'THU_NO', at: e.occurredAt, code: e.code, orderId: null, branch: bcode.get(e.branchId) ?? '', plate: null, description: `Thu nợ cũ (${methodLabelVi(e.method)})${e.note ? ` · ${e.note}` : ''}`, qty: null, unitPrice: null, amount: -num(e.amount) });
+      events.push({ kind: 'THU_NO', at: e.occurredAt, code: e.code, orderId: null, branch: bcode.get(e.branchId) ?? '', plate: null, description: `Thu nợ cũ (${methodLabelVi(e.method)})${e.note ? ` · ${e.note}` : ''}`, qty: null, unitPrice: null, amount: 0, paid: num(e.amount) });
     }
     // Cùng thời điểm: hàng trước, thanh toán sau
     const order = { HANG: 0, DIEU_CHINH: 1, THANH_TOAN: 2, THU_NO: 3 };
@@ -518,7 +518,7 @@ export class FinanceService {
     let first = true;
     for (const e of events) {
       if (start && e.at < start) {
-        opening += e.amount;
+        opening += e.amount - e.paid;
         continue;
       }
       if (!inRange(e.at)) continue;
@@ -526,11 +526,13 @@ export class FinanceService {
         run = opening;
         first = false;
       }
-      run += e.amount;
+      // Dư nợ = dư trước + thành tiền − đã thanh toán
+      run += e.amount - e.paid;
       rows.push({ ...e, balance: run });
     }
-    const sales = rows.filter((r) => r.amount > 0).reduce((t, r) => t + r.amount, 0);
-    const paid = -rows.filter((r) => r.amount < 0).reduce((t, r) => t + r.amount, 0);
+    // Thành tiền gồm cả dòng giảm giá (âm); đã thanh toán = các lần thu tiền
+    const sales = rows.reduce((t, r) => t + r.amount, 0);
+    const paid = rows.reduce((t, r) => t + r.paid, 0);
     return {
       customer: { id: c.id, code: c.code, name: c.name, phone: c.phone, address: c.address, taxCode: c.taxCode },
       from: q.from ?? null,
