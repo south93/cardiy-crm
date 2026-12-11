@@ -110,11 +110,12 @@ describe('Thu chi & công nợ', () => {
 
     const st = (await request(http).get(`/api/finance/debts/${customerId}/statement`).set(bearer(sales)).expect(200)).body;
     expect(st).toMatchObject({ opening: 1_000_000, sales: 750_000, paid: 100_000, closing: 1_650_000, orders: 2 });
-    expect(st.rows.map((r: { kind: string; description: string; qty: number | null; amount: number; balance: number }) => [r.kind, r.description, r.qty, r.amount, r.balance])).toEqual([
-      ['HANG', 'Ruột Maxxis 500-12', 2, 200_000, 1_200_000],
-      ['HANG', 'Cân mâm bấm chì', 1, 50_000, 1_250_000],
-      ['HANG', 'Sửa chữa', 1, 500_000, 1_750_000],
-      ['THANH_TOAN', expect.stringContaining('(chuyển khoản) · CK một phần'), null, -100_000, 1_650_000],
+    // Dư nợ = dư trước + thành tiền − đã thanh toán
+    expect(st.rows.map((r: { kind: string; description: string; qty: number | null; amount: number; paid: number; balance: number }) => [r.kind, r.description, r.qty, r.amount, r.paid, r.balance])).toEqual([
+      ['HANG', 'Ruột Maxxis 500-12', 2, 200_000, 0, 1_200_000],
+      ['HANG', 'Cân mâm bấm chì', 1, 50_000, 0, 1_250_000],
+      ['HANG', 'Sửa chữa', 1, 500_000, 0, 1_750_000],
+      ['THANH_TOAN', expect.stringContaining('(chuyển khoản) · CK một phần'), null, 0, 100_000, 1_650_000],
     ]);
     // Khớp công nợ trên hồ sơ khách
     expect((await request(http).get(`/api/customers/${customerId}`).set(bearer(owner))).body.debt).toBe(st.closing);

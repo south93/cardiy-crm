@@ -21,6 +21,8 @@ interface StatementRow {
   qty: number | null;
   unitPrice: number | null;
   amount: number;
+  /** Số đã thanh toán (dòng thanh toán / thu nợ) */
+  paid: number;
   balance: number;
 }
 
@@ -70,7 +72,7 @@ export function CustomerStatement({ customerId }: { customerId: string }) {
 
   const period = d.from || d.to ? `${vnDate(d.from) || 'đầu'} – ${vnDate(d.to) || 'nay'}` : 'Toàn bộ';
   const openingLabel = d.from ? `Dư nợ đến hết ngày ${vnDate(new Date(new Date(`${d.from}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10))}` : 'Công nợ cũ (trước khi dùng phần mềm)';
-  const exportRows: ExportRow[] = [{ label: openingLabel, balance: d.opening }, ...d.rows, { label: `TỔNG DƯ NỢ${d.branch ? ` ${d.branch}` : ''}`, amount: d.sales - d.paid, balance: d.closing }];
+  const exportRows: ExportRow[] = [{ label: openingLabel, balance: d.opening }, ...d.rows, { label: `TỔNG DƯ NỢ${d.branch ? ` ${d.branch}` : ''}`, amount: d.sales, paid: d.paid, balance: d.closing }];
   const cols: ExportColumn<ExportRow>[] = [
     { header: 'NGÀY', value: (r) => (r.at ? fmtDate(r.at) : '') },
     { header: 'CHỨNG TỪ', value: (r) => r.code ?? '' },
@@ -78,7 +80,8 @@ export function CustomerStatement({ customerId }: { customerId: string }) {
     { header: 'BIỂN SỐ', value: (r) => r.plate ?? '' },
     { header: 'SL', value: (r) => r.qty ?? null },
     { header: 'ĐƠN GIÁ', value: (r) => r.unitPrice ?? null, numFmt: 'money' },
-    { header: 'THÀNH TIỀN', value: (r) => (r.amount === undefined ? null : r.amount), numFmt: 'money' },
+    { header: 'THÀNH TIỀN', value: (r) => (r.amount === undefined || (r.kind && r.paid && !r.amount) ? null : r.amount), numFmt: 'money' },
+    { header: 'ĐÃ THANH TOÁN', value: (r) => (r.paid ? r.paid : null), numFmt: 'money' },
     { header: 'DƯ NỢ', value: (r) => r.balance ?? null, numFmt: 'money' },
     { header: 'CHI NHÁNH', value: (r) => r.branch ?? '' },
   ];
@@ -142,6 +145,7 @@ export function CustomerStatement({ customerId }: { customerId: string }) {
                 <th className="px-2 py-2 text-right font-semibold">SL</th>
                 <th className="px-2 py-2 text-right font-semibold">Đơn giá</th>
                 <th className="px-2 py-2 text-right font-semibold">Thành tiền</th>
+                <th className="px-2 py-2 text-right font-semibold">Đã thanh toán</th>
                 <th className="px-3 py-2 text-right font-semibold">Dư nợ</th>
               </tr>
             </thead>
@@ -150,6 +154,7 @@ export function CustomerStatement({ customerId }: { customerId: string }) {
                 <td className="m-hide" />
                 <td className="m-hide" />
                 <td className="px-2 py-1.5 font-medium m-full" data-label="Diễn giải">{openingLabel}</td>
+                <td className="m-hide" />
                 <td className="m-hide" />
                 <td className="m-hide" />
                 <td className="m-hide" />
@@ -176,14 +181,15 @@ export function CustomerStatement({ customerId }: { customerId: string }) {
                     <td className={`px-2 py-1.5 m-full ${r.kind === 'DIEU_CHINH' ? 'italic text-slate-500' : ''}`} data-label="Tên hàng">{r.description}</td>
                     <td className="px-2 py-1.5 text-right tabular-nums" data-label="SL">{r.qty ?? ''}</td>
                     <td className="px-2 py-1.5 text-right tabular-nums" data-label="Đơn giá">{r.unitPrice !== null ? fmtMoney(r.unitPrice) : ''}</td>
-                    <td className={`px-2 py-1.5 text-right tabular-nums ${r.amount < 0 ? 'text-mint-700' : ''}`} data-label="Thành tiền">{money(r.amount)}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums" data-label="Thành tiền">{pay ? '' : money(r.amount)}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums text-mint-700" data-label="Đã thanh toán">{r.paid ? fmtMoney(r.paid) : ''}</td>
                     <td className="px-3 py-1.5 text-right font-medium tabular-nums" data-label="Dư nợ">{money(r.balance)}</td>
                   </tr>
                 );
               })}
               {!d.rows.length && (
                 <tr>
-                  <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
+                  <td colSpan={8} className="px-3 py-8 text-center text-slate-500">
                     Không có đơn hoàn thành / thanh toán nào trong kỳ này.
                   </td>
                 </tr>
@@ -194,7 +200,8 @@ export function CustomerStatement({ customerId }: { customerId: string }) {
                 <td className="px-2 py-2 m-full" data-label="Tổng">TỔNG DƯ NỢ{d.branch ? ` ${d.branch}` : ''}</td>
                 <td className="m-hide" />
                 <td className="m-hide" />
-                <td className="m-hide" />
+                <td className="px-2 py-2 text-right tabular-nums" data-label="Thành tiền">{money(d.sales)}</td>
+                <td className="px-2 py-2 text-right tabular-nums text-mint-700" data-label="Đã thanh toán">{fmtMoney(d.paid)}</td>
                 <td className={`px-3 py-2 text-right tabular-nums ${d.closing > 0 ? 'text-rose-600' : ''}`} data-label="Dư nợ" data-testid="statement-closing">
                   {money(d.closing)}
                 </td>

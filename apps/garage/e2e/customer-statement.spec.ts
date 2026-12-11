@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { loginUI, PHONES, randomPhone } from './helpers';
 
 test.describe('Sao kê công nợ khách hàng', () => {
@@ -27,13 +28,19 @@ test.describe('Sao kê công nợ khách hàng', () => {
     await expect(st.getByTestId('statement-row')).toHaveCount(4);
     await expect(st.getByTestId('statement-row').nth(1)).toContainText('Lốp Maxxis 650R16');
     await expect(st.getByTestId('statement-row').nth(1)).toContainText('4.098.000');
-    await expect(st.getByTestId('statement-row').nth(3)).toContainText('(150.000');
+    // Dòng thanh toán: số tiền ở cột Đã thanh toán, dư nợ = thành tiền − đã thanh toán
+    await expect(st.getByTestId('statement-row').nth(3).locator('[data-label="Đã thanh toán"]')).toHaveText('150.000 đ');
+    await expect(st.getByTestId('statement-row').nth(3).locator('[data-label="Thành tiền"]')).toHaveText('');
+    await expect(st.getByTestId('statement-row').nth(3).locator('[data-label="Dư nợ"]')).toHaveText('4.208.000 đ');
     await expect(st.getByTestId('statement-closing')).toContainText('4.208.000');
     await expect(st.getByTestId('statement-summary')).toContainText('2 đơn');
 
     const dl = page.waitForEvent('download');
     await st.getByTestId('export-statement').click();
-    expect((await dl).suggestedFilename()).toMatch(/^de-nghi-thanh-toan-.*\.xlsx$/);
+    const file = await dl;
+    expect(file.suggestedFilename()).toMatch(/^de-nghi-thanh-toan-.*\.xlsx$/);
+    const xml = readFileSync((await file.path())!).toString('utf8');
+    expect(xml).toContain('ĐÃ THANH TOÁN');
 
     await st.getByLabel('Khoảng thời gian').selectOption('lastMonth');
     await expect(st.getByTestId('statement-row')).toHaveCount(0);
