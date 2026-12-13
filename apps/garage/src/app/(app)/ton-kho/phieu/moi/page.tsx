@@ -47,7 +47,8 @@ function NewDoc() {
     if (!branchId && me?.branches.length) setBranchId(me.branches[0]!.id);
   }, [me, branchId]);
   useEffect(() => {
-    if (type === 'NHAP' && can('purchase.manage')) api<{ id: string; code: string; name: string }[]>('/suppliers').then(setSuppliers, () => setSuppliers([]));
+    // Ai lập được phiếu nhập (thủ kho, quản lý chi nhánh có quyền giá nhập, chủ garage) đều chọn được NCC để vào công nợ
+    if (type === 'NHAP' && (can('inventory.manage') || can('purchase.manage') || can('cost.view'))) api<{ id: string; code: string; name: string }[]>('/suppliers/options').then(setSuppliers, () => setSuppliers([]));
   }, [type, can]);
   // Đổi chi nhánh: tồn hiện tại của các dòng (kiểm kê) phải tải lại theo kho mới
   useEffect(() => setLines([]), [branchId]);
@@ -139,7 +140,7 @@ function NewDoc() {
           <>
             <Field label="Nhà cung cấp">
               {(id) => (
-                <Select id={id} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+                <Select id={id} value={supplierId} onChange={(e) => setSupplierId(e.target.value)} data-testid="receipt-supplier">
                   <option value="">— Không ghi —</option>
                   {suppliers.map((s) => (
                     <option key={s.id} value={s.id}>
