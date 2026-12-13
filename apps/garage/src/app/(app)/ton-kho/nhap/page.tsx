@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Badge, Button, Card, CardTitle, Select, Spinner } from '@cardiy/ui';
+import { Alert, Badge, Button, Card, CardTitle, Input, Select, Spinner } from '@cardiy/ui';
 import { CheckCircle2, ChevronLeft, Download, FileUp, Info, TriangleAlert, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -59,8 +59,15 @@ function downloadTemplate() {
 
 function StockImport() {
   const params = useSearchParams();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const input = useRef<HTMLInputElement>(null);
+  // Nhà cung cấp + số hoá đơn: có chọn thì phiếu nhập vào công nợ NCC (chi tiết từng mặt hàng)
+  const [suppliers, setSuppliers] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [supplierId, setSupplierId] = useState('');
+  const [refNo, setRefNo] = useState('');
+  useEffect(() => {
+    api<{ id: string; code: string; name: string }[]>('/suppliers/options').then(setSuppliers, () => setSuppliers([]));
+  }, []);
   const [branchId, setBranchId] = useState(params.get('cn') ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +108,8 @@ function StockImport() {
             body: {
               type: 'NHAP',
               branchId: b.id,
+              supplierId: supplierId || null,
+              refNo: refNo.trim() || null,
               note: `Nhập tồn kho từ file ${preview.fileName}`.slice(0, 1000),
               lines: lines.slice(i, i + MAX_LINES).map((l) => ({
                 productId: l.productId,
@@ -279,6 +288,32 @@ function StockImport() {
                 </tbody>
               </table>
             </div>
+          </Card>
+
+          <Card className="space-y-3 p-4" data-testid="stock-import-supplier">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium text-slate-700">Nhà cung cấp</span>
+                <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} aria-label="Nhà cung cấp">
+                  <option value="">— Không ghi (tồn đầu kỳ / chuyển kho) —</option>
+                  {suppliers.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium text-slate-700">Số hoá đơn NCC</span>
+                <Input value={refNo} onChange={(e) => setRefNo(e.target.value)} maxLength={60} aria-label="Số hoá đơn NCC" placeholder="VD: 0012345" />
+              </label>
+            </div>
+            <p className="text-xs text-slate-500">
+              {supplierId
+                ? 'Phiếu nhập sẽ cộng vào công nợ nhà cung cấp này, xem chi tiết từng mặt hàng ở Thu chi & công nợ → Công nợ NCC.'
+                : 'Không chọn nhà cung cấp: chỉ cộng tồn kho, không tính công nợ (dùng cho tồn đầu kỳ).'}
+              {supplierId && !can('cost.view') && ' Bạn không có quyền giá nhập nên công nợ tính theo giá vốn hiện có; hoá đơn có giá khác thì nhờ quản lý / chủ garage nhập.'}
+            </p>
           </Card>
 
           <div className="flex flex-wrap items-center justify-end gap-3">

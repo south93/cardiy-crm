@@ -130,4 +130,25 @@ describe('Quỹ đầu kỳ chi nhánh & công nợ phải trả nhà cung cấp
     await request(http).get(`/api/finance/payables/${sup.body.id}/lines`).query({ from: 'abc' }).set(bearer(owner)).expect(400);
     await request(http).get(`/api/finance/payables/${sup.body.id}/lines`).set(bearer(sales)).expect(403);
   });
+
+  it('quản lý chi nhánh lập phiếu nhập có chọn NCC + giá nhập → vào công nợ; bán hàng không lấy được danh sách NCC', async () => {
+    const ql = (await login(app, PHONES.managerCn1)).token;
+    const t = tag();
+    const sup = await request(http).post('/api/suppliers').set(bearer(tk)).send({ name: `NCC Quản Lý ${t}` }).expect(201);
+    const opts = (await request(http).get('/api/suppliers/options').set(bearer(ql)).expect(200)).body as { id: string; name: string }[];
+    expect(opts.find((o) => o.id === sup.body.id)).toMatchObject({ name: `NCC Quản Lý ${t}` });
+    expect(Object.keys(opts[0]!).sort()).toEqual(['code', 'id', 'name']);
+    await request(http).get('/api/suppliers/options').set(bearer(sales)).expect(403);
+    await request(http).get('/api/suppliers/options').set(bearer(tk)).expect(200);
+
+    const p = (await request(http).post('/api/products').set(bearer(owner)).send({ name: `Lốp QL ${t}`, kind: 'PHU_TUNG', unit: 'cái', salePrice: 1_000_000 }).expect(201)).body;
+    await request(http)
+      .post('/api/stock-documents')
+      .set(bearer(ql))
+      .send({ type: 'NHAP', branchId: cn1, supplierId: sup.body.id, refNo: 'HD-QL-1', lines: [{ productId: p.id, quantity: '3', unitCost: 700_000 }] })
+      .expect(201);
+    const d = (await request(http).get(`/api/finance/payables/${sup.body.id}/lines`).set(bearer(owner)).expect(200)).body;
+    expect(d.rows).toHaveLength(1);
+    expect(d.rows[0]).toMatchObject({ refNo: 'HD-QL-1', qty: 3, unitPrice: 700_000, amount: 2_100_000, balance: 2_100_000 });
+  });
 });

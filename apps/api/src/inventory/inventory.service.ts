@@ -488,6 +488,12 @@ export class InventoryService {
 
   // ---------------- Nhà cung cấp ----------------
 
+  /** Chọn NCC trên phiếu nhập: người nhập kho, đặt hàng NCC hoặc có quyền giá nhập (quản lý chi nhánh) */
+  async supplierOptions(a: Access) {
+    if (!AccessService.has(a, 'inventory.manage') && !AccessService.has(a, 'purchase.manage') && !this.seesCost(a)) throw new ForbiddenException('Bạn không có quyền lập phiếu nhập');
+    return this.prisma.supplier.findMany({ where: { tenantId: a.tenantId, deletedAt: null }, select: { id: true, code: true, name: true }, orderBy: { name: 'asc' }, take: 1000 });
+  }
+
   async suppliers(a: Access, q?: string) {
     const text = q?.trim();
     const rows = await this.prisma.supplier.findMany({

@@ -187,6 +187,13 @@ export class InventoryController {
   }
 
   // Nhà cung cấp
+  /** Danh sách gọn (mã, tên) để chọn trên phiếu nhập / nhập file: ai lập được phiếu nhập đều dùng được */
+  @RequirePermissions('inventory.view')
+  @Get('suppliers/options')
+  supplierOptions(@CurrentAuth() auth: RequestAuth) {
+    return this.inv.supplierOptions(auth.access);
+  }
+
   @RequirePermissions('purchase.manage')
   @Get('suppliers')
   suppliers(@CurrentAuth() auth: RequestAuth, @Query('q') q?: string) {
