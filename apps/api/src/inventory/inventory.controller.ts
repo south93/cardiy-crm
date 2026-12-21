@@ -117,6 +117,19 @@ export class InventoryController {
     return this.inv.renameCategory(auth.access, id, dto);
   }
 
+  /** Xoá nhóm: nhóm còn nhóm con thì không cho; còn sản phẩm thì phải chọn nhóm nhận (moveTo) */
+  @RequirePermissions('inventory.manage')
+  @Post('product-categories/:id/delete')
+  @HttpCode(200)
+  deleteCategory(
+    @CurrentAuth() auth: RequestAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(z.object({ moveTo: z.string().uuid().nullable().optional() }))) dto: { moveTo?: string | null },
+    @Req() req: Request,
+  ) {
+    return this.inv.deleteCategory(auth.access, id, dto.moveTo ?? null, clientIp(req));
+  }
+
   // Chuẩn hoá tên / xoá hàng loạt (khai báo trước products/:id)
   @RequirePermissions('inventory.manage')
   @Get('products/name-suggestions')

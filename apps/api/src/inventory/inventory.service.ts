@@ -122,7 +122,7 @@ export class InventoryService {
 
   async categories(a: Access) {
     let rows = await this.prisma.productCategory.findMany({ where: { tenantId: a.tenantId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
-    if (!rows.length) {
+    if (!rows.length && (await this.mayCreateDefaultCategories(a.tenantId))) {
       // Lần đầu: tạo bộ nhóm mẫu theo yêu cầu garage
       await this.prisma.$transaction((tx) => ensureDefaultCategories(tx, a.tenantId));
       rows = await this.prisma.productCategory.findMany({ where: { tenantId: a.tenantId }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
@@ -162,6 +162,49 @@ export class InventoryService {
       }
     }
     return { status: 'ok' };
+  }
+
+  /**
+   * Chỉ tự tạo bộ nhóm mẫu khi garage chưa từng tự xoá nhóm nào (tính từ lần khởi tạo lại dữ liệu gần nhất):
+   * chủ garage đã xoá hết nhóm thì giữ trống, không tự sinh lại.
+   */
+  private async mayCreateDefaultCategories(tenantId: string) {
+    const [deleted, reset] = await Promise.all([
+      this.prisma.auditLog.findFirst({ where: { tenantId, action: 'product_category.deleted' }, orderBy: { id: 'desc' }, select: { id: true } }),
+      this.prisma.auditLog.findFirst({ where: { tenantId, action: 'data.reset' }, orderBy: { id: 'desc' }, select: { id: true } }),
+    ]);
+    return !deleted || (!!reset && reset.id > deleted.id);
+  }
+
+  /**
+   * Xoá nhóm sản phẩm. Không xoá được khi còn nhóm con. Còn sản phẩm (đang dùng) thì bắt buộc chọn nhóm nhận
+   * để chuyển sang — không để sản phẩm mất nhóm. Sản phẩm đã xoá trước đây chỉ bỏ liên kết nhóm.
+   */
+  async deleteCategory(a: Access, id: string, moveTo: string | null, ip?: string) {
+    const c = await this.prisma.productCategory.findFirst({ where: { id, tenantId: a.tenantId } });
+    if (!c) throw new NotFoundException('Không tìm thấy nhóm');
+    const children = await this.prisma.productCategory.count({ where: { tenantId: a.tenantId, parentId: id } });
+    if (children) throw new ConflictException(`Nhóm còn ${children} nhóm con: xoá các nhóm con trước`);
+    const count = await this.prisma.product.count({ where: { tenantId: a.tenantId, categoryId: id, deletedAt: null } });
+    let target: { id: string; name: string } | null = null;
+    if (count) {
+      if (!moveTo) throw new ConflictException(`Nhóm còn ${count} sản phẩm: chọn nhóm để chuyển sản phẩm sang trước khi xoá`);
+      if (moveTo === id) throw new BadRequestException('Nhóm nhận phải khác nhóm đang xoá');
+      target = await this.prisma.productCategory.findFirst({ where: { id: moveTo, tenantId: a.tenantId }, select: { id: true, name: true } });
+      if (!target) throw new BadRequestException('Nhóm nhận không hợp lệ');
+    }
+    const code = await this.prisma.productCategoryCode.findUnique({ where: { categoryId: id } });
+    await this.prisma.$transaction(async (tx) => {
+      if (target) await tx.product.updateMany({ where: { tenantId: a.tenantId, categoryId: id, deletedAt: null }, data: { categoryId: target.id } });
+      await tx.product.updateMany({ where: { tenantId: a.tenantId, categoryId: id }, data: { categoryId: null } });
+      await tx.productCategoryCode.deleteMany({ where: { categoryId: id } });
+      await tx.productCategory.delete({ where: { id } });
+      await this.audit.log(
+        { tenantId: a.tenantId, actorId: a.userId, action: 'product_category.deleted', entity: 'product_category', entityId: id, before: { name: c.name, code: code?.code ?? null, parentId: c.parentId }, after: target ? { movedProducts: count, to: target.name } : undefined, ip },
+        tx,
+      );
+    });
+    return { status: 'ok', moved: count };
   }
 
   // ---------------- Sản phẩm ----------------
