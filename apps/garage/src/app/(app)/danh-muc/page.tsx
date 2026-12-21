@@ -42,6 +42,11 @@ function Catalog() {
   const [catCode, setCatCode] = useState('');
   const [catName, setCatName] = useState('');
   const [catError, setCatError] = useState<string | null>(null);
+  // Xoá nhóm: còn sản phẩm thì chọn nhóm nhận để chuyển sang
+  const [delCat, setDelCat] = useState<{ id: string; name: string; count: number; children: number } | null>(null);
+  const [moveTo, setMoveTo] = useState('');
+  const [delError, setDelError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadCats = useCallback(() => api<Category[]>('/product-categories').then(setCats), []);
   useEffect(() => {
@@ -154,6 +159,20 @@ function Catalog() {
                       data-testid="edit-category"
                     >
                       <Pencil className="h-3 w-3" /> Sửa tên / mã viết tắt
+                    </button>
+                  ))}
+              {can('inventory.manage') &&
+                [c, ...c.children]
+                  .filter((x) => x.id === cat)
+                  .map((x) => (
+                    <button
+                      key={`del-${x.id}`}
+                      type="button"
+                      onClick={() => (setDelCat({ id: x.id, name: x.name, count: x.count, children: x.id === c.id ? c.children.length : 0 }), setMoveTo(''), setDelError(null))}
+                      className="ml-3 flex items-center gap-1 px-3 py-1 text-xs text-rose-600 hover:underline"
+                      data-testid="delete-category"
+                    >
+                      <Trash2 className="h-3 w-3" /> Xoá nhóm
                     </button>
                   ))}
             </div>
@@ -427,6 +446,72 @@ function Catalog() {
             <p className="mt-1 text-xs text-slate-500">Dùng ở cột Nhóm hàng khi xuất sổ nhập liệu. Để trống = dùng tên nhóm.</p>
           </div>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={delCat !== null}
+        onClose={() => setDelCat(null)}
+        title={`Xoá nhóm "${delCat?.name ?? ''}"`}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setDelCat(null)}>
+              Huỷ
+            </Button>
+            <Button
+              className="bg-rose-600 hover:bg-rose-700"
+              disabled={!delCat || delCat.children > 0 || (delCat.count > 0 && !moveTo) || deleting}
+              onClick={async () => {
+                if (!delCat) return;
+                setDeleting(true);
+                setDelError(null);
+                try {
+                  const r = await api<{ moved: number }>(`/product-categories/${delCat.id}/delete`, { body: { moveTo: moveTo || null } });
+                  const target = cats?.flatMap((g) => [g, ...g.children]).find((g) => g.id === moveTo)?.name;
+                  setNotice({ tone: 'mint', text: r.moved ? `Đã xoá nhóm "${delCat.name}", chuyển ${r.moved} sản phẩm sang "${target}".` : `Đã xoá nhóm "${delCat.name}".` });
+                  setDelCat(null);
+                  pickCat('');
+                  await loadCats();
+                  setReload((x) => x + 1);
+                } catch (e) {
+                  setDelError(e instanceof ApiError ? e.message : 'Không xoá được nhóm');
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+            >
+              Xoá nhóm
+            </Button>
+          </>
+        }
+      >
+        {delError && <p className="mb-2 text-sm text-rose-600">{delError}</p>}
+        {delCat && delCat.children > 0 ? (
+          <p className="text-sm text-slate-600">
+            Nhóm này còn <b>{delCat.children} nhóm con</b>. Xoá (hoặc gộp) các nhóm con trước rồi mới xoá được nhóm cha.
+          </p>
+        ) : delCat && delCat.count > 0 ? (
+          <div className="space-y-2">
+            <p className="text-sm text-slate-600">
+              Nhóm còn <b>{delCat.count} sản phẩm</b>. Chọn nhóm để chuyển các sản phẩm này sang, sau đó nhóm sẽ bị xoá.
+            </p>
+            <Select aria-label="Chuyển sản phẩm sang nhóm" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+              <option value="">— Chọn nhóm nhận —</option>
+              {cats?.map((g) => (
+                <optgroup key={g.id} label={g.name}>
+                  {[g, ...g.children]
+                    .filter((x) => x.id !== delCat.id)
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.id === g.id ? g.name : `${g.name} › ${x.name}`}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </Select>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600">Nhóm đang trống (không có sản phẩm). Xoá nhóm này? Mã viết tắt của nhóm (nếu có) cũng bị xoá.</p>
+        )}
       </Dialog>
     </div>
   );
