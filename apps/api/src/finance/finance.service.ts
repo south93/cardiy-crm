@@ -189,7 +189,14 @@ export class FinanceService {
     const e = await this.prisma.cashEntry.findFirst({ where: { id, tenantId: a.tenantId } });
     if (!e || !AccessService.canAccessBranch(a, e.branchId)) throw new NotFoundException('Không tìm thấy phiếu');
     if (e.voidedAt) throw new ConflictException('Phiếu đã huỷ');
-    await this.prisma.cashEntry.update({ where: { id }, data: { voidedAt: new Date(), voidedBy: a.userId, voidReason: reason.trim() } });
+    await this.prisma.$transaction(async (tx) => {
+      // Huỷ phiếu trả NCC làm phát sinh lại công nợ: NCC đã xoá phải hiện lại, không để nợ bị ẩn
+      if (e.supplierId && e.category === 'CHI_NHA_CUNG_CAP') {
+        await tx.$queryRaw`SELECT id FROM suppliers WHERE id = ${e.supplierId}::uuid FOR UPDATE`;
+        await tx.supplier.updateMany({ where: { id: e.supplierId, tenantId: a.tenantId, deletedAt: { not: null } }, data: { deletedAt: null } });
+      }
+      await tx.cashEntry.update({ where: { id }, data: { voidedAt: new Date(), voidedBy: a.userId, voidReason: reason.trim() } });
+    });
     await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'cash.voided', entity: 'cash_entry', entityId: id, before: { code: e.code, amount: num(e.amount) }, after: { reason }, ip });
     return { status: 'ok' };
   }

@@ -803,6 +803,8 @@ const ACTION_LABEL: Record<string, string> = {
   'product.deleted': 'Xoá sản phẩm',
   'supplier.created': 'Thêm nhà cung cấp',
   'supplier.updated': 'Sửa nhà cung cấp',
+  'supplier.deleted': 'Xoá nhà cung cấp',
+  'product_category.deleted': 'Xoá nhóm sản phẩm',
   'stock.nhap': 'Nhập hàng',
   'stock.chuyen': 'Chuyển kho',
   'stock.dieu_chinh': 'Kiểm kê, điều chỉnh tồn',

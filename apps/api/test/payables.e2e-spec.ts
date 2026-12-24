@@ -92,6 +92,32 @@ describe('Quỹ đầu kỳ chi nhánh & công nợ phải trả nhà cung cấp
     expect((await request(http).get('/api/finance/payables').query({ q: name, all: 'true' }).set(bearer(kt)).expect(200)).body.items).toHaveLength(1);
   });
 
+  it('xoá NCC: chỉ xoá khi hết nợ; giữ chứng từ cũ; huỷ phiếu chi thì NCC hiện lại; bán hàng không xoá được', async () => {
+    const t = tag();
+    const mk = async (name: string, openingPayable = 0) => (await request(http).post('/api/suppliers').set(bearer(tk)).send({ name: `${name} ${t}`, openingPayable }).expect(201)).body.id as string;
+    const list = async () => ((await request(http).get('/api/suppliers').query({ q: t }).set(bearer(tk)).expect(200)).body as { id: string }[]).map((s) => s.id).sort();
+    const del = (ids: string[], token = tk) => request(http).post('/api/suppliers/bulk-delete').set(bearer(token)).send({ ids });
+    const blank = await mk('NCC Trống');
+    const owing = await mk('NCC Nợ', 700_000);
+    const settled = await mk('NCC Trả hết', 300_000);
+    const pay = await request(http).post(`/api/finance/payables/${settled}/pay`).set(bearer(kt)).send({ amount: 300_000, method: 'TIEN_MAT', branchId: cn1 }).expect(201);
+
+    await del([blank], (await login(app, PHONES.sales)).token).expect(403);
+    const r = (await del([blank, owing, settled, blank]).expect(200)).body;
+    expect(r.deleted).toBe(2);
+    expect(r.skipped).toEqual([expect.objectContaining({ id: owing, reason: 'Còn nợ 700.000 đ' })]);
+    expect(await list()).toEqual([owing]);
+    expect((await del([blank]).expect(200)).body).toEqual({ deleted: 0, skipped: [] });
+    const opts = (await request(http).get('/api/suppliers/options').set(bearer(tk)).expect(200)).body as { id: string }[];
+    expect(opts.some((o) => o.id === blank)).toBe(false);
+
+    // Huỷ phiếu chi của NCC đã xoá: nợ phát sinh lại nên NCC phải hiện lại
+    await request(http).post(`/api/finance/entries/${pay.body.id}/void`).set(bearer(owner)).send({ reason: 'Nhập nhầm phiếu' }).expect((x) => expect(x.status).toBeLessThan(300));
+    expect(await list()).toEqual([owing, settled].sort());
+    const back = (await request(http).get('/api/finance/payables').query({ q: t }).set(bearer(kt)).expect(200)).body;
+    expect(back.items.find((x: { id: string }) => x.id === settled).balance).toBe(300_000);
+  });
+
   it('sổ chi tiết công nợ NCC theo từng mặt hàng: số dư luỹ kế, lọc kỳ, ẩn giá nhập với người không có quyền giá vốn', async () => {
     const t = tag();
     const sup = await request(http).post('/api/suppliers').set(bearer(tk)).send({ name: `NCC Chi tiết ${t}`, openingPayable: 1_000_000 }).expect(201);

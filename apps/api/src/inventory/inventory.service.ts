@@ -542,7 +542,7 @@ export class InventoryService {
     const rows = await this.prisma.supplier.findMany({
       where: { tenantId: a.tenantId, deletedAt: null, ...(text ? { OR: [{ searchText: { contains: searchKey(text) } }, { phone: { contains: text.replace(/\D/g, '').length >= 3 ? text.replace(/\D/g, '') : '§' } }] } : {}) },
       orderBy: { name: 'asc' },
-      take: 200,
+      take: 500,
     });
     const totals = new Map(
       (await this.prisma.stockDocument.groupBy({ by: ['supplierId'], where: { tenantId: a.tenantId, type: 'NHAP', supplierId: { in: rows.map((r) => r.id) } }, _sum: { total: true }, _count: true })).map((t) => [
@@ -583,6 +583,34 @@ export class InventoryService {
     });
     await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'supplier.created', entity: 'supplier', entityId: s.id, after: { ...data, openingPayable: dto.openingPayable ?? null }, ip });
     return { id: s.id, code: s.code };
+  }
+
+  /**
+   * Xoá nhà cung cấp (xoá mềm): chỉ khi số dư công nợ = 0. Còn nợ hoặc trả dư thì giữ lại, báo lý do.
+   * Phiếu nhập / phiếu chi cũ giữ nguyên; huỷ phiếu chi của NCC đã xoá thì NCC tự hiện lại (FinanceService.voidEntry).
+   */
+  async removeSuppliers(a: Access, ids: string[], ip?: string) {
+    const unique = [...new Set(ids)];
+    return this.prisma.$transaction(async (tx) => {
+      // Khoá NCC để không lập phiếu nhập / phiếu chi cùng lúc với xoá
+      await tx.$queryRaw`SELECT id FROM suppliers WHERE id = ANY(${unique}::uuid[]) AND tenant_id = ${a.tenantId}::uuid ORDER BY id FOR UPDATE`;
+      const rows = await tx.supplier.findMany({ where: { id: { in: unique }, tenantId: a.tenantId, deletedAt: null }, select: { id: true, code: true, name: true, openingPayable: true }, orderBy: { name: 'asc' } });
+      const found = rows.map((r) => r.id);
+      const bought = new Map((await tx.stockDocument.groupBy({ by: ['supplierId'], where: { tenantId: a.tenantId, type: 'NHAP', supplierId: { in: found } }, _sum: { total: true } })).map((x) => [x.supplierId, x._sum.total ?? 0n]));
+      const paid = new Map((await tx.cashEntry.groupBy({ by: ['supplierId'], where: { tenantId: a.tenantId, category: 'CHI_NHA_CUNG_CAP', voidedAt: null, supplierId: { in: found } }, _sum: { amount: true } })).map((x) => [x.supplierId, x._sum.amount ?? 0n]));
+      const skipped: { id: string; code: string; name: string; reason: string }[] = [];
+      const ok = rows.filter((r) => {
+        const balance = Number(r.openingPayable + (bought.get(r.id) ?? 0n) - (paid.get(r.id) ?? 0n));
+        if (!balance) return true;
+        skipped.push({ id: r.id, code: r.code, name: r.name, reason: `${balance > 0 ? 'Còn nợ' : 'Đã trả dư'} ${Math.abs(balance).toLocaleString('vi-VN')} đ` });
+        return false;
+      });
+      if (ok.length) {
+        await tx.supplier.updateMany({ where: { id: { in: ok.map((r) => r.id) } }, data: { deletedAt: new Date() } });
+        await this.audit.log({ tenantId: a.tenantId, actorId: a.userId, action: 'supplier.deleted', entity: 'supplier', entityId: ok.length === 1 ? ok[0]!.id : undefined, before: { count: ok.length, items: ok.map((r) => ({ code: r.code, name: r.name })) }, ip }, tx);
+      }
+      return { deleted: ok.length, skipped };
+    });
   }
 
   // ---------------- Bảng giá (tra cứu cho bán hàng) ----------------
@@ -824,6 +852,7 @@ export class InventoryService {
         if (!dto.toBranchId || dto.toBranchId === dto.branchId) throw new BadRequestException('Chọn chi nhánh nhận khác chi nhánh chuyển');
         if (!(await tx.branch.findFirst({ where: { id: dto.toBranchId, tenantId: a.tenantId, deletedAt: null } }))) throw new BadRequestException('Chi nhánh nhận không hợp lệ');
       }
+      if (dto.supplierId) await tx.$queryRaw`SELECT id FROM suppliers WHERE id = ${dto.supplierId}::uuid FOR SHARE`;
       if (dto.supplierId && !(await tx.supplier.findFirst({ where: { id: dto.supplierId, tenantId: a.tenantId, deletedAt: null } }))) throw new BadRequestException('Nhà cung cấp không hợp lệ');
       const products = await tx.product.findMany({
         where: { id: { in: dto.lines.map((l) => l.productId) }, tenantId: a.tenantId, deletedAt: null },

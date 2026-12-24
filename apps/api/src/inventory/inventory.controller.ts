@@ -225,6 +225,14 @@ export class InventoryController {
     return this.inv.saveSupplier(auth.access, id, dto, clientIp(req));
   }
 
+  /** Xoá một / nhiều NCC: chỉ xoá NCC hết nợ, NCC còn số dư được giữ lại kèm lý do */
+  @RequirePermissions('purchase.manage')
+  @Post('suppliers/bulk-delete')
+  @HttpCode(200)
+  removeSuppliers(@CurrentAuth() auth: RequestAuth, @Body(new ZodPipe(z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }))) dto: { ids: string[] }, @Req() req: Request) {
+    return this.inv.removeSuppliers(auth.access, dto.ids, clientIp(req));
+  }
+
   // Nhập tồn kho từ file: xem trước (CSV / Excel); xác nhận = tạo phiếu nhập kho
   @RequirePermissions('inventory.manage')
   @Post('stock-documents/import-preview')
